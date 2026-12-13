@@ -2,11 +2,10 @@ import { cycleFor, cycleLabel } from '@/lib/models/billing-cycle';
 import {
   isSameMeter,
   meterTypeLabel,
-  unitsUsed,
   type MeterReading,
   type MeterReadingDraft,
 } from '@/lib/models/meter-reading';
-import { formatReading, formatThaiDate, formatUnits } from '@/lib/format/thai';
+import { formatReading, formatThaiDate } from '@/lib/format/thai';
 import type { LedgerCell, LedgerColumn, LedgerGroup, LedgerRow } from '@/lib/models/ledger';
 import type { Round, RoundStop } from './meter-round';
 import { previewEntry } from './meter-round-view';
@@ -113,14 +112,12 @@ function statusCell(stop: RoundStop, history: MeterReading[]): LedgerCell {
   }
   if (!latest) return { kind: 'pill', tone: 'ok', label: 'จดแล้ว' };
 
-  // The whole derivation, not a tick: the figure is the thing being checked,
-  // and the date is what tells you whether it is this round's or last one's.
-  return {
-    kind: 'text',
-    value:
-      `${formatThaiDate(latest.readDate)} · ${formatReading(latest.previousReading)} → ` +
-      `${formatReading(latest.currentReading)} = ${formatUnits(unitsUsed(latest))}`,
-  };
+  // A tick and the date, nothing more (owner, 13 ธ.ค. 2569: the grid felt
+  // cramped). The figures it used to repeat — previous → current = units —
+  // sit in the same row's own columns now that a saved figure fills
+  // ครั้งหลัง, and spelling them out again wrapped every row to two lines.
+  // The date stays: it is what says this round's reading from last one's.
+  return { kind: 'text', value: `✓ ${formatThaiDate(latest.readDate)}` };
 }
 
 /**
