@@ -20,9 +20,10 @@ interface Props {
 const { summary, building } = Astro.props;
 const money = (n: number) => (n === 0 ? '-' : formatBaht(n));
 /**
- * Read by type at a glance (owner, 13 ธ.ค. 2569): every other room striped,
- * and a ประเภท cell tinted per kind. The word is printed too, so a
- * black-and-white printer loses nothing but the tint.
+ * Read by type at a glance (owner, 13 ธ.ค. 2569): the whole row carries a
+ * pale tint for its kind, the ประเภท cell a slightly deeper one. No zebra on
+ * top — two patterns at once is what makes a table swim. The word is
+ * printed too, so a black-and-white printer loses nothing but the tint.
  */
 const allRows = summary.floors.flatMap((floor) => floor.rows);
 const legend = (['aircon', 'fan', 'vacant', 'common'] as ElectricityRowKind[])
@@ -51,7 +52,7 @@ const legend = (['aircon', 'fan', 'vacant', 'common'] as ElectricityRowKind[])
       <tbody class="keep paper-avoid">
         {floor.rows.map((row, i) => (
           <Fragment>
-            <tr class:list={['room', `kind-${row.kind}`, i % 2 === 1 && 'stripe']}>
+            <tr class:list={['room', `kind-${row.kind}`]}>
               {i === 0 && <th class="cell align-top font-semibold" rowspan={floor.rows.reduce((n, r) => n + (r.water ? 2 : 1), 0)}>ชั้นที่ {floor.floor}</th>}
               <td class="cell font-semibold">{row.label}</td>
               <td class="cell kind text-center">{ELECTRICITY_KIND_LABEL[row.kind]}</td>
@@ -69,7 +70,7 @@ const legend = (['aircon', 'fan', 'vacant', 'common'] as ElectricityRowKind[])
               )}
             </tr>
             {row.water && (
-              <tr class:list={['water', i % 2 === 1 && 'stripe']}>
+              <tr class:list={['water', `kind-${row.kind}`]}>
                 <td class="cell ps-5">ค่าน้ำ</td>
                 <td class="cell"></td>
                 <td class="cell"></td>
@@ -137,29 +138,38 @@ const legend = (['aircon', 'fan', 'vacant', 'common'] as ElectricityRowKind[])
   .water td {
     color: #3b4252;
   }
-  /* Zebra: the eye stays on one room across eight columns. */
-  .stripe td {
-    background: #eeebe3;
+  /* Whole-row tints, kept pale (a step off white) so a page of them stays
+     calm; the ประเภท cell and the legend swatch take the deeper shade. */
+  .kind-aircon td {
+    background: #f1f6fc;
   }
-  /* One tint per kind, on the ประเภท cell (and its legend swatch). */
-  .kind-aircon .kind,
+  .kind-fan td {
+    background: #f2f8f1;
+  }
+  .kind-vacant td {
+    background: #f3f2ef;
+  }
+  .kind-common td {
+    background: #fcf6ea;
+  }
+  .kind-aircon td.kind,
   .swatch.kind-aircon {
     background: #dbe8f7;
     color: #1d4f8a;
   }
-  .kind-fan .kind,
+  .kind-fan td.kind,
   .swatch.kind-fan {
-    background: #e1f0e0;
+    background: #dcecda;
     color: #2f6b2c;
   }
-  .kind-vacant .kind,
+  .kind-vacant td.kind,
   .swatch.kind-vacant {
-    background: #ebe9e4;
+    background: #e4e2dc;
     color: #5f6470;
   }
-  .kind-common .kind,
+  .kind-common td.kind,
   .swatch.kind-common {
-    background: #f8ecd2;
+    background: #f6e6c4;
     color: #84591a;
   }
   /* A vacant room reads as quiet: its figures greyed, not hidden. */
