@@ -206,7 +206,7 @@ const CONTROL_CLASS = INPUT;
 
 <ConsoleFrame title="เพิ่มสัญญาเช่า" activeSection="rooms" width="reading">
   <a href={cancelHref} class="inline-flex min-h-11 items-center text-base font-medium text-console-ink-soft no-underline hover:text-console-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-console-ink mb-3">← กลับ</a>
-  <DetailSheet title="เพิ่มสัญญาเช่า" meta="สัญญาเช่า">
+  <DetailSheet title="เพิ่มสัญญาเช่า">
     <DetailSection heading="รายละเอียดสัญญา">
       <ErrorSummary message={error} />
       {presetNotice && !error && (
@@ -334,7 +334,7 @@ const CONTROL_CLASS = INPUT;
         <MoveInTermsFields {...moveIn} {latestMeters} {preview} />
 
         <div class="sm:col-span-2">
-          <h3 class="mb-2 font-hand text-[17px] font-semibold text-console-ink">
+          <h3 class="mb-2 mt-4 font-hand text-[17px] font-semibold text-console-ink">
             วันเข้าอยู่ (บัญชีแจ้งคนเข้า-ออก)
           </h3>
           <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -362,7 +362,7 @@ const CONTROL_CLASS = INPUT;
         </div>
 
         <div class="sm:col-span-2">
-          <h3 class="mb-2 font-hand text-[17px] font-semibold text-console-ink">สำหรับพิมพ์สัญญา</h3>
+          <h3 class="mb-2 mt-4 font-hand text-[17px] font-semibold text-console-ink">สำหรับพิมพ์สัญญา</h3>
           <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <FormField
               name="coTenantName"

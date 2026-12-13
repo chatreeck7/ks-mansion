@@ -30,9 +30,12 @@ const PAPER_CSS = `/*
  * sizes, so it only draws the preview.
  */
 
+/* Top margin 20mm with the running header 6mm clear of the text (owner,
+   13 ธ.ค. 2569: a table carried onto a new sheet sat tight under it); sides
+   11mm so tables use the width rather than leaving a wide gutter. */
 @page {
   size: A4;
-  margin: 17mm 14mm 15mm 14mm;
+  margin: 20mm 11mm 15mm 11mm;
 
   @top-left {
     content: "__HEADER__";
@@ -40,7 +43,7 @@ const PAPER_CSS = `/*
     font-size: 8.5pt;
     color: #4e5566;
     vertical-align: bottom;
-    padding-bottom: 3mm;
+    padding-bottom: 6mm;
   }
   @bottom-right {
     content: "หน้า " counter(page) " / " counter(pages);
@@ -72,7 +75,7 @@ const PAPER_CSS = `/*
    the width goes to the day grid (owner, 27 พ.ย. 2569: landscape spilled
    onto two sheets; portrait on one is what the building wants). */
 @page form {
-  margin: 14mm 9mm 12mm 9mm;
+  margin: 17mm 9mm 12mm 9mm;
 }
 
 /* The yearly maintenance grid. */

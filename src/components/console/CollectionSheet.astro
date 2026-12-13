@@ -49,16 +49,18 @@ const ROOM_COL = 'w-[16mm]';
 const DUE_COL = 'w-[16mm]';
 const NOTE_COL = 'w-[18mm]';
 /**
- * Row height is worked out from the number of rows, so the grid fits one
- * sheet whatever prints it. Budget: 200mm for the body rows — an A4 page
+ * Row height is worked out from the number of rows, so the grid fills one
+ * sheet whatever prints it. Budget: 232mm for the body rows — an A4 page
  * less the heading, the column header, the รวม row and whatever margins and
  * header/footer the browser adds (Safari puts its own URL and date there and
- * ignores ours). Capped at 8.5mm so a small building is not stretched, and
+ * ignores ours). Was 200mm, which left a fifth of the sheet blank under the
+ * รวม row (owner, 13 ธ.ค. 2569: "พื้นที่ล่างโล่งเกินไป"); iPhone keeps its
+ * own 0.72 scale below. Capped at 9mm so a small building is not stretched, and
  * floored at 6mm: below that a hand cannot write in it, and a second sheet
  * is the better answer.
  */
-const BODY_BUDGET_MM = 200;
-const rowMm = Math.max(6, Math.min(8.5, Math.floor((BODY_BUDGET_MM / (sheet.rows.length + 1)) * 10) / 10));
+const BODY_BUDGET_MM = 232;
+const rowMm = Math.max(6, Math.min(9, Math.floor((BODY_BUDGET_MM / (sheet.rows.length + 1)) * 10) / 10));
 const sheetStyle = `--row: ${rowMm}mm`;
 /**
  * Printing from an iPhone lays A4 out as 595 × 842 CSS px — a point taken as
@@ -75,7 +77,7 @@ const roomLabelClass = (label: string) => (label.length > 4 ? 'font-console text
 ---
 
 <article class={`text-sm leading-tight [@media_print_and_(max-width:640px)]:text-xs`} style={sheetStyle}>
-  <header class="mb-2">
+  <header class="mb-3">
     <p class={`paper-title mb-0 text-[13px] font-semibold text-console-ink [@media_print_and_(max-width:640px)]:text-[10px]`}>{collectionHeading(sheet.cycle)}</p>
     <p class={`mb-0 text-xs text-console-ink-soft [@media_print_and_(max-width:640px)]:text-[9px]`}>{cycleLabel(sheet.cycle)}</p>
   </header>

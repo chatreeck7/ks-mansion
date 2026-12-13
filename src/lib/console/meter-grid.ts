@@ -2,11 +2,10 @@ import { cycleFor, cycleLabel } from '@/lib/models/billing-cycle';
 import {
   isSameMeter,
   meterTypeLabel,
-  unitsUsed,
   type MeterReading,
   type MeterReadingDraft,
 } from '@/lib/models/meter-reading';
-import { formatReading, formatThaiDate, formatUnits } from '@/lib/format/thai';
+import { formatReading, formatThaiDate } from '@/lib/format/thai';
 import type { LedgerCell, LedgerColumn, LedgerGroup, LedgerRow } from '@/lib/models/ledger';
 import type { Round, RoundStop } from './meter-round';
 import { previewEntry } from './meter-round-view';
@@ -100,6 +99,8 @@ export function submittedRow(form: SubmittedForm, stop: RoundStop): SubmittedRow
  */
 function statusCell(stop: RoundStop, history: MeterReading[]): LedgerCell {
   if (stop.state !== 'entered') {
+    // A let room has to be read this round (owner, 13 ธ.ค. 2569).
+    if (stop.required) return { kind: 'pill', tone: 'crit', label: 'มีผู้เช่า · ต้องจด' };
     return stop.previousReading === null
       ? { kind: 'pill', tone: 'mute', label: 'ยังไม่เคยจด' }
       : { kind: 'pill', tone: 'warn', label: 'ยังไม่จดรอบนี้' };
@@ -111,14 +112,12 @@ function statusCell(stop: RoundStop, history: MeterReading[]): LedgerCell {
   }
   if (!latest) return { kind: 'pill', tone: 'ok', label: 'จดแล้ว' };
 
-  // The whole derivation, not a tick: the figure is the thing being checked,
-  // and the date is what tells you whether it is this round's or last one's.
-  return {
-    kind: 'text',
-    value:
-      `${formatThaiDate(latest.readDate)} · ${formatReading(latest.previousReading)} → ` +
-      `${formatReading(latest.currentReading)} = ${formatUnits(unitsUsed(latest))}`,
-  };
+  // A tick and the date, nothing more (owner, 13 ธ.ค. 2569: the grid felt
+  // cramped). The figures it used to repeat — previous → current = units —
+  // sit in the same row's own columns now that a saved figure fills
+  // ครั้งหลัง, and spelling them out again wrapped every row to two lines.
+  // The date stays: it is what says this round's reading from last one's.
+  return { kind: 'text', value: `✓ ${formatThaiDate(latest.readDate)}` };
 }
 
 /**
@@ -199,6 +198,15 @@ export function toMeterGridGroups(
   // date: a round walked on the 25th and finished on the 26th is one round,
   // and two different day labels would say otherwise.
   return [{ label: cycleLabel(cycle), rows }];
+}
+
+/**
+ * Rooms with a tenancy that this round has no figure for yet, by label, once
+ * each (the laundry's two meters are one room to chase).
+ */
+export function requiredUnread(round: Round): string[] {
+  const labels = round.stops.filter((stop) => stop.required && stop.state !== 'entered').map((stop) => stop.roomLabel);
+  return [...new Set(labels)];
 }
 
 /** A row that parsed, and the stop it came from. */

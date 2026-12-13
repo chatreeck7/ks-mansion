@@ -159,34 +159,8 @@ describe('toMeterGridGroups', () => {
       expect(row.cells.previous).toMatchObject({ kind: 'figure', value: 1256 });
       expect(row.cells.current).toMatchObject({ kind: 'input', value: '1,312' });
       expect(row.cells.units).toMatchObject({ kind: 'figure', value: 56 });
-      expect(row.cells.status).toEqual({
-        kind: 'text',
-        value: '26 มี.ค. 2568 · 1,256 → 1,312 = 56 หน่วย',
-      });
-    });
-
-    it('keeps a fractional dial readable in the status too', () => {
-      const recorded = [
-        makeMeterReading({
-          id: 'm-101-frac',
-          roomId: '101',
-          previousReading: 1594,
-          currentReading: 1677.5,
-          ratePerUnit: 6,
-          readDate: MAR,
-        }),
-      ];
-      const row = toMeterGridGroups(
-        startRound(ROOMS, recorded, cycleIssuedIn(2025, 2)),
-        MAR,
-        undefined,
-        new Set(),
-        recorded,
-      )[0]!.rows.find((r) => r.id === '101:electricity')!;
-
-      expect(row.cells.status).toMatchObject({
-        value: expect.stringContaining('1,594 → 1,677.5 = 83.5 หน่วย'),
-      });
+      // Only the date: the figures are in the row's own columns.
+      expect(row.cells.status).toEqual({ kind: 'text', value: '✓ 26 มี.ค. 2568' });
     });
   });
 

@@ -36,9 +36,36 @@ export interface MeterLine {
   amount: number;
 }
 
+/**
+ * What sort of space a row is, so the sheet can be read by type at a glance
+ * (owner, 13 ธ.ค. 2569: "แยกห้องตามประเภท แอร์, พัดลม, ห้องว่าง ยาก").
+ *
+ * `vacant` wins over the appliance: a vacant room's meter is the thing to
+ * question whatever cools it. `unknown` is a unit whose aircon is not on file
+ * — printed blank rather than guessed as พัดลม.
+ */
+export type ElectricityRowKind = 'aircon' | 'fan' | 'vacant' | 'common' | 'unknown';
+
+export const ELECTRICITY_KIND_LABEL: Record<ElectricityRowKind, string> = {
+  aircon: 'แอร์',
+  fan: 'พัดลม',
+  vacant: 'ว่าง',
+  common: 'ส่วนกลาง',
+  unknown: '',
+};
+
+export function electricityRowKind(room: Room | undefined): ElectricityRowKind {
+  if (!room || room.kind === 'common') return 'common';
+  if (room.status === 'available' || room.status === 'maintenance') return 'vacant';
+  if (room.appliances.aircon === true) return 'aircon';
+  if (room.appliances.aircon === false) return 'fan';
+  return 'unknown';
+}
+
 export interface ElectricityRow {
   roomId: string;
   label: string;
+  kind: ElectricityRowKind;
   /** Null when the room has a meter and nothing was read this round. */
   readDate: Date | null;
   electricity: MeterLine | null;
@@ -58,7 +85,7 @@ export interface ElectricitySummary {
   floors: ElectricityFloor[];
   total: number;
   units: number;
-  /** Metered rooms with no reading this round — named rather than hidden. */
+  /** Metered rooms, not vacant, with no reading this round — named rather than hidden. */
   unread: string[];
 }
 
@@ -101,10 +128,12 @@ export function electricitySummaryFor(
     const electricity = get(room.id, 'electricity');
     const water = get(room.id, 'water');
     if (!room.hasMeter && !electricity && !water) continue;
-    if (room.hasMeter && !electricity) unread.push(room.label);
+    // An empty room with no reading is not a gap; a rented one is.
+    if (room.hasMeter && !electricity && electricityRowKind(room) !== 'vacant') unread.push(room.label);
     rows.push({
       roomId: room.id,
       label: room.label,
+      kind: electricityRowKind(room),
       floor: printedFloor(room),
       readDate: (electricity ?? water)?.readDate ?? null,
       electricity: electricity ? lineOf(electricity) : null,
@@ -119,6 +148,7 @@ export function electricitySummaryFor(
     rows.push({
       roomId: reading.roomId,
       label: reading.roomId,
+      kind: 'common',
       floor: 1,
       readDate: reading.readDate,
       electricity: lineOf(reading),

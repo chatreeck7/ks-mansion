@@ -11,7 +11,7 @@ import Notice from '@/components/console/Notice.astro';
 import PageHeader from '@/components/console/PageHeader.astro';
 import StatusPill from '@/components/console/StatusPill.astro';
 import { collectingCycle, viewedCycle } from '@/lib/console/history';
-import { daysUntilDue, notebookShortName } from '@/lib/console/logbook';
+import { daysUntilDue } from '@/lib/console/logbook';
 import { FOCUS, INPUT, SECTION_TITLE } from '@/lib/console/ui';
 import { consolePath } from '@/lib/console/paths';
 import {
@@ -158,7 +158,7 @@ const outstanding = rows.reduce(
   <PageHeader
     eyebrow="ขั้น 4 จาก 6"
     title="บันทึกเงินเข้า"
-    subtitle={`${cycleLabel(cycle).replace('รอบเคลียร์บิล', `เคลียร์บิลรอบ ${notebookShortName(cycle)}`)} · ตรวจสลิปใน LINE OA ก่อน แล้วค่อยบันทึกที่นี่`}
+    subtitle="ตรวจสลิปใน LINE OA ก่อน แล้วค่อยบันทึกที่นี่"
   >
     <CyclePicker slot="actions" {options} selected={cycle} />
   </PageHeader>
@@ -190,7 +190,7 @@ const outstanding = rows.reduce(
     <form method="POST" class="min-w-0 flex-1" data-payments>
       {/* How to use this page, said once (7 พ.ย. 2569: the old form-wide
           โอน/เงินสด switch left people unsure what it applied to). */}
-      <ol class="mb-3 flex list-decimal flex-wrap gap-x-8 gap-y-1 pl-5 text-[15px] text-console-ink-soft">
+      <ol class="mb-4 flex list-decimal flex-wrap gap-x-8 gap-y-1 pl-5 text-[15px] text-console-ink-soft">
         <li>ใส่ยอดที่ได้รับ หรือกด <strong class="text-console-ok">รับครบ</strong></li>
         <li>เลือก <strong>โอน</strong> หรือ <strong>เงินสด</strong> ของห้องนั้น</li>
         <li>กด <strong>บันทึก</strong> ครั้งเดียวได้หลายห้อง</li>
@@ -210,7 +210,7 @@ const outstanding = rows.reduce(
         <Fragment>
         {/* Same ledger rows as ออกบิล: ruled, the room hand-written, figures
             right-aligned; on a phone each row stacks into a short card. */}
-        <div class="hidden border-b-2 border-console-ink px-3 pb-1.5 text-[14px] font-semibold text-console-ink-soft desk:grid desk:grid-cols-[minmax(6.5rem,1fr)_5.5rem_7.5rem_5rem_8rem_minmax(7rem,1fr)] desk:gap-x-3">
+        <div class="hidden border-b-2 border-console-ink px-3 pb-1.5 text-[14px] font-semibold text-console-ink-soft desk:grid desk:grid-cols-[minmax(5rem,0.6fr)_5rem_6.5rem_4.5rem_7.5rem_minmax(6rem,1.4fr)] desk:gap-x-2.5">
           <span>ห้อง</span>
           <span class="text-right">ค้าง</span>
           <span class="text-right">รับครั้งนี้</span>
@@ -223,19 +223,25 @@ const outstanding = rows.reduce(
             <li
               data-payment-row
               data-room={line.roomLabel}
-              class="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2 border-b border-console-rule px-3 py-2.5 desk:grid-cols-[minmax(6.5rem,1fr)_5.5rem_7.5rem_5rem_8rem_minmax(7rem,1fr)] desk:py-1.5"
+              class="grid grid-cols-2 items-center gap-x-2 gap-y-2 border-b border-console-rule px-3 py-2.5 desk:gap-x-2.5 desk:grid-cols-[minmax(5rem,0.6fr)_5rem_6.5rem_4.5rem_7.5rem_minmax(6rem,1.4fr)] desk:gap-x-2.5 desk:py-1.5"
             >
               <div class="min-w-0">
                 <span class="font-hand text-[18px] font-semibold text-console-ink">{line.roomLabel}</span>
-                <span class="block text-[13px] text-console-ink-soft">
-                  ยอดบิล <span class="font-figure tabular-nums">{formatBaht(line.settlement.paid + line.settlement.outstanding)}</span>
-                  {line.settlement.paid > 0 && <Fragment> · จ่ายแล้ว <span class="font-figure tabular-nums">{formatBaht(line.settlement.paid)}</span></Fragment>}
-                </span>
+                {/* Only when part is paid: otherwise ยอดบิล is the ค้าง figure beside it. */}
+                {line.settlement.paid > 0 && (
+                  <span class="block text-[13px] text-console-ink-soft">
+                    ยอดบิล <span class="font-figure tabular-nums">{formatBaht(line.settlement.paid + line.settlement.outstanding)}</span>
+                    {' · '}จ่ายแล้ว <span class="font-figure tabular-nums">{formatBaht(line.settlement.paid)}</span>
+                  </span>
+                )}
               </div>
               <span class="text-right font-figure text-[17px] font-semibold tabular-nums text-console-ink" data-outstanding={line.settlement.outstanding}>
                 {formatBaht(line.settlement.outstanding)}
               </span>
-              <label class="flex min-w-0 gap-2">
+              {/* Phone: amount and รับครบ share a row; on a desk each is its own
+                  ledger cell. */}
+              <div class="col-span-2 flex gap-2 desk:contents">
+              <label class="flex min-w-0 flex-1 gap-2">
                 <span class="sr-only">{line.amount.label}</span>
                 <input
                   type="text"
@@ -250,12 +256,13 @@ const outstanding = rows.reduce(
               <button
                 type="button"
                 data-fill
-                class:list={['min-h-10 rounded-lg bg-console-ok px-3 text-[15px] font-semibold text-white hover:bg-console-ok/90 desk:col-span-1', FOCUS]}
+                class:list={['min-h-10 rounded-lg bg-console-ok px-3 text-[15px] font-semibold text-white hover:bg-console-ok/90', FOCUS]}
               >
                 รับครบ
               </button>
+              </div>
               {/* This room's own โอน / เงินสด — not a switch for the whole page. */}
-              <div role="radiogroup" aria-label={`ช่องทางรับเงิน ห้อง ${line.roomLabel}`} class="col-span-2 flex self-center overflow-hidden rounded-lg border-[1.5px] border-console-ink desk:col-span-1">
+              <div role="radiogroup" aria-label={`ช่องทางรับเงิน ห้อง ${line.roomLabel}`} class="flex self-center overflow-hidden rounded-lg border-[1.5px] border-console-ink">
                 {(['transfer', 'cash'] as const).map((value) => (
                   <label class="relative flex-1 cursor-pointer">
                     <input
@@ -271,7 +278,7 @@ const outstanding = rows.reduce(
                   </label>
                 ))}
               </div>
-              <label class="col-span-2 min-w-0 desk:col-span-1">
+              <label class="min-w-0">
                 <span class="sr-only">{line.note.label}</span>
                 <input
                   type="text"
@@ -288,7 +295,9 @@ const outstanding = rows.reduce(
       )}
 
       {rows.length > 0 && (
-        <div class="sticky bottom-16 -mx-4 mt-4 flex flex-col gap-2 border-t border-console-line bg-console-paper px-4 py-3 desk:static desk:mx-0 desk:flex-row desk:items-center desk:justify-between desk:border-0 desk:bg-transparent desk:p-0">
+        <div class="sticky bottom-16 z-10 -mx-4 mt-4 flex flex-col gap-2 border-t border-console-line bg-console-paper px-4 py-3 desk:bottom-0 desk:mx-0 desk:flex-row desk:items-center desk:justify-between desk:px-0">
+          {/* Sticky on a desk too: with 20+ rooms the button was a long
+              scroll away from the row just typed into. */}
           <p class="text-[15px] text-console-ink-soft">
             กรอกเฉพาะห้องที่เงินเข้าแล้ว · จ่ายบางส่วนหรือเกินยอดได้
           </p>
@@ -297,7 +306,7 @@ const outstanding = rows.reduce(
       )}
     </form>
 
-    <aside class="flex w-full flex-col gap-3.5 desk:w-[270px] desk:flex-none">
+    <aside class="flex w-full flex-col gap-3.5 desk:sticky desk:top-6 desk:w-[250px] desk:flex-none">
       <Card class="flex flex-col gap-2">
         <h2 class="font-hand text-[17px] font-semibold">{past ? 'รอบที่เลือก' : 'รอบนี้'}</h2>
         <div class="flex justify-between text-[15px]">

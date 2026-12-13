@@ -47,7 +47,7 @@ const { doc, letterhead, payee, compact = false } = Astro.props;
     compact && 'bill-compact',
   ]}
 >
-  <header class="mb-5 flex flex-wrap justify-between gap-4 border-b border-console-print/25 pb-4">
+  <header class="mb-4 flex flex-wrap justify-between gap-4">
     <div>
       <p class="mb-0 text-lg font-semibold text-console-ink">{letterhead.name}</p>
       {letterhead.addressLines.map((line) => (
@@ -72,7 +72,9 @@ const { doc, letterhead, payee, compact = false } = Astro.props;
     </div>
   </header>
 
-  <!-- Column set and row order are the paper slip's, not a tidier
+  <!-- Ruled sparingly (owner, 13 ธ.ค. 2569: extra lines made the slip hard to
+       read): the table's own head and the line over the total, nothing more.
+       Column set and row order are the paper slip's, not a tidier
        arrangement of them: รายการ carries the dial range inline, จำนวน
        and ราคา/หน่วย stand apart, and อื่นๆ is always the fourth row. -->
   <table class="mb-4 w-full border-collapse text-sm">
@@ -114,7 +116,7 @@ const { doc, letterhead, payee, compact = false } = Astro.props;
           </td>
         </tr>
       ))}
-      <tr class="border-y-2 border-console-print/50">
+      <tr class="border-t-2 border-console-print/50">
         <td class="px-2 py-2 font-semibold text-console-ink" colspan="3">
           รวมยอดชำระทั้งสิ้น / Total
         </td>
@@ -158,9 +160,13 @@ const { doc, letterhead, payee, compact = false } = Astro.props;
   <div class="bill-signatures grid grid-cols-2 gap-8 pt-6 text-sm">
     {['ผู้รับเงิน', 'ผู้ชำระเงิน'].map((role) => (
       <div>
-        <p class="mb-1 text-console-ink-soft">{role}</p>
-        <p class="mb-0 border-b border-console-print/40 pb-6"></p>
-        <p class="mb-0 pt-1 text-center text-console-ink-soft">
+        {/* The line runs on from the label, as on a printed form — the
+            space to sign is above it (owner, 13 ธ.ค. 2569). */}
+        <div class="flex items-end gap-2">
+          <span class="shrink-0 text-console-ink-soft">{role}</span>
+          <span class="sign-line block h-8 flex-1 border-b border-console-print/40"></span>
+        </div>
+        <p class="mb-0 pt-1 ps-16 text-center text-console-ink-soft">
           ({role === 'ผู้รับเงิน' && letterhead.receiverName ? letterhead.receiverName : '\u00a0'})
         </p>
       </div>
@@ -169,7 +175,7 @@ const { doc, letterhead, payee, compact = false } = Astro.props;
 
   <!-- One sentence across the foot, as the slip writes it. Not a table:
        it is read aloud over the phone as often as it is read off paper. -->
-  <p class="mb-0 mt-6 border-t-2 border-console-print/50 pt-3 font-semibold text-console-ink">
+  <p class="bill-payee mb-0 mt-5 font-semibold text-console-ink">
     {payee.configured ? (
       <Fragment>
         โอนได้ที่เลขบัญชี{' '}
@@ -204,6 +210,11 @@ const { doc, letterhead, payee, compact = false } = Astro.props;
   .bill-compact :global(p) {
     margin-bottom: 0.35rem;
   }
+  .bill-compact :global(p.rounded-lg),
+  .bill-compact :global(p.rounded-sm) {
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+  }
   .bill-compact :global(table) {
     margin-bottom: 0.4rem;
   }
@@ -211,11 +222,10 @@ const { doc, letterhead, payee, compact = false } = Astro.props;
     padding-top: 0.4rem;
     gap: 1.5rem;
   }
-  .bill-compact :global(.bill-signatures p.pb-6) {
-    padding-bottom: 0.9rem;
+  .bill-compact :global(.bill-signatures .sign-line) {
+    height: 1.6rem;
   }
-  .bill-compact :global(p.mt-6) {
+  .bill-compact :global(.bill-payee) {
     margin-top: 0.5rem;
-    padding-top: 0.4rem;
   }
 </style>
