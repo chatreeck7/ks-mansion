@@ -223,7 +223,7 @@ const outstanding = rows.reduce(
             <li
               data-payment-row
               data-room={line.roomLabel}
-              class="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2 border-b border-console-rule px-3 py-2.5 desk:grid-cols-[minmax(5rem,0.6fr)_5rem_6.5rem_4.5rem_7.5rem_minmax(6rem,1.4fr)] desk:gap-x-2.5 desk:py-1.5"
+              class="grid grid-cols-2 items-center gap-x-2 gap-y-2 border-b border-console-rule px-3 py-2.5 desk:gap-x-2.5 desk:grid-cols-[minmax(5rem,0.6fr)_5rem_6.5rem_4.5rem_7.5rem_minmax(6rem,1.4fr)] desk:gap-x-2.5 desk:py-1.5"
             >
               <div class="min-w-0">
                 <span class="font-hand text-[18px] font-semibold text-console-ink">{line.roomLabel}</span>
@@ -238,7 +238,10 @@ const outstanding = rows.reduce(
               <span class="text-right font-figure text-[17px] font-semibold tabular-nums text-console-ink" data-outstanding={line.settlement.outstanding}>
                 {formatBaht(line.settlement.outstanding)}
               </span>
-              <label class="flex min-w-0 gap-2">
+              {/* Phone: amount and รับครบ share a row; on a desk each is its own
+                  ledger cell. */}
+              <div class="col-span-2 flex gap-2 desk:contents">
+              <label class="flex min-w-0 flex-1 gap-2">
                 <span class="sr-only">{line.amount.label}</span>
                 <input
                   type="text"
@@ -253,12 +256,13 @@ const outstanding = rows.reduce(
               <button
                 type="button"
                 data-fill
-                class:list={['min-h-10 rounded-lg bg-console-ok px-3 text-[15px] font-semibold text-white hover:bg-console-ok/90 desk:col-span-1', FOCUS]}
+                class:list={['min-h-10 rounded-lg bg-console-ok px-3 text-[15px] font-semibold text-white hover:bg-console-ok/90', FOCUS]}
               >
                 รับครบ
               </button>
+              </div>
               {/* This room's own โอน / เงินสด — not a switch for the whole page. */}
-              <div role="radiogroup" aria-label={`ช่องทางรับเงิน ห้อง ${line.roomLabel}`} class="col-span-2 flex self-center overflow-hidden rounded-lg border-[1.5px] border-console-ink desk:col-span-1">
+              <div role="radiogroup" aria-label={`ช่องทางรับเงิน ห้อง ${line.roomLabel}`} class="flex self-center overflow-hidden rounded-lg border-[1.5px] border-console-ink">
                 {(['transfer', 'cash'] as const).map((value) => (
                   <label class="relative flex-1 cursor-pointer">
                     <input
@@ -274,7 +278,7 @@ const outstanding = rows.reduce(
                   </label>
                 ))}
               </div>
-              <label class="col-span-2 min-w-0 desk:col-span-1">
+              <label class="min-w-0">
                 <span class="sr-only">{line.note.label}</span>
                 <input
                   type="text"

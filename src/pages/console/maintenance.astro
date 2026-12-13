@@ -155,14 +155,19 @@ const LABEL = 'flex flex-col gap-1 text-[15px] font-medium text-console-ink-soft
         <h2 class={SECTION_TITLE}>บันทึกล่าสุด</h2>
         <ul class="m-0 list-none border-t-2 border-console-ink p-0">
           {recent.map((record) => (
-            <li class="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1 border-b border-console-rule py-2">
-              <span class="w-24 font-figure text-[15px] text-console-ink-soft">
-                {record.doneOn ? shortThaiDate(record.doneOn) : `ปี ${record.yearBE}`}
-              </span>
-              <span class="min-w-[8rem] font-semibold text-console-ink">{nameOf.get(record.equipmentId) ?? record.equipmentId}</span>
-              <span class="flex-1 text-console-ink">{record.work}{record.note && <span class="text-console-ink-soft"> · {record.note}</span>}</span>
-              {record.cost !== null && <span class="font-figure text-console-ink">{formatBaht(record.cost)} บาท</span>}
-              <form method="POST" class="m-0" data-confirm="ลบงานนี้ออกจากประวัติ? ข้อมูลยังเก็บในชีต" data-confirm-title="ลบรายการนี้?" data-confirm-label="ลบ" data-confirm-tone="danger">
+            <li class="grid min-h-12 grid-cols-[1fr_auto] items-center gap-x-3 border-b border-console-rule py-2 desk:grid-cols-[6rem_minmax(8rem,12rem)_1fr_auto_auto] desk:gap-x-4">
+              {/* Phone: what and how much on top, when and the work under it.
+                  Wrapped in a row, the pieces landed in a different order on
+                  every line. */}
+              <span class="col-start-1 row-start-1 min-w-0 font-semibold text-console-ink desk:col-start-2">{nameOf.get(record.equipmentId) ?? record.equipmentId}</span>
+              {record.cost !== null && <span class="col-start-2 row-start-1 text-right font-figure text-console-ink desk:col-start-4">{formatBaht(record.cost)} บาท</span>}
+              <div class="col-start-1 row-start-2 flex min-w-0 flex-wrap gap-x-2 text-[15px] desk:contents desk:text-base">
+                <span class="font-figure text-console-ink-soft desk:col-start-1 desk:row-start-1 desk:text-[15px]">
+                  {record.doneOn ? shortThaiDate(record.doneOn) : `ปี ${record.yearBE}`}
+                </span>
+                <span class="min-w-0 text-console-ink desk:col-start-3 desk:row-start-1">{record.work}{record.note && <span class="text-console-ink-soft"> · {record.note}</span>}</span>
+              </div>
+              <form method="POST" class="col-start-2 row-start-2 m-0 justify-self-end desk:col-start-5 desk:row-start-1" data-confirm="ลบงานนี้ออกจากประวัติ? ข้อมูลยังเก็บในชีต" data-confirm-title="ลบรายการนี้?" data-confirm-label="ลบ" data-confirm-tone="danger">
                 <input type="hidden" name="action" value="archive-record" />
                 <input type="hidden" name="id" value={record.id} />
                 <button type="submit" class:list={['min-h-11 rounded-lg px-2 text-sm text-console-ink-soft underline-offset-2 hover:text-console-crit hover:underline', FOCUS]}>ลบ</button>

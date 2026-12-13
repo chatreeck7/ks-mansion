@@ -47,7 +47,7 @@ const hasSubtitleSlot = Astro.slots.has('subtitle');
   <div class="flex flex-col gap-3 desk:flex-row desk:items-end desk:justify-between desk:gap-6">
     <div class="min-w-0">
       {/* mb-1: Thai tone marks on the title (ค่าน้ำ) rise into the line above. */}
-      {eyebrow && <p class="mb-1 text-sm font-semibold text-console-ink-soft">{eyebrow}</p>}
+      {eyebrow && <p class="mb-2 text-sm font-semibold text-console-ink-soft">{eyebrow}</p>}
       <h1 class="font-hand text-2xl font-semibold leading-[1.4] tracking-normal text-console-ink desk:text-[30px]">
         {title}
       </h1>
