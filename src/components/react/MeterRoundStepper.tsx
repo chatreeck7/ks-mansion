@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   canClose,
   canSkip,
@@ -55,6 +55,8 @@ export default function MeterRoundStepper({
   const [busy, setBusy] = useState(false);
   /** True once ข้าม is tapped, while the reason is being chosen. */
   const [skipping, setSkipping] = useState(false);
+  /** The open room's card, kept whole in view above the keypad. */
+  const cardRef = useRef<HTMLDivElement>(null);
   /**
    * Which figure the keypad is typing into. Almost always the current
    * reading; a stop with nothing on record also needs its previous figure
@@ -215,6 +217,13 @@ export default function MeterRoundStepper({
     advance(skipStop(round, reason));
   }
 
+  // On a short phone the logbook band scrolls; whatever moves (a new room,
+  // a chip, the check under the digits) the open card stays whole in view,
+  // the room before giving way first.
+  useEffect(() => {
+    cardRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [round.cursor, preview.status, round.sweeping]);
+
   if (!stop || !view) {
     return <RoundComplete round={round} exitHref={exitHref} closed={canClose(round)} onOpen={open} />;
   }
@@ -230,11 +239,16 @@ export default function MeterRoundStepper({
       ? { text: preview.message, tone: 'text-console-crit' }
       : preview.status === 'ok'
         ? { text: preview.summary, tone: 'text-console-ok' }
-        : { text: 'กดตัวเลขตามหน้าปัดมิเตอร์', tone: 'text-console-ink-soft' };
+        : stop?.state === 'entered'
+          ? { text: 'จดแล้ว — พิมพ์ทับแล้วกดบันทึก ค่าใหม่แทนค่าเดิม', tone: 'text-console-ink-soft' }
+          : { text: 'กดตัวเลขตามหน้าปัดมิเตอร์', tone: 'text-console-ink-soft' };
 
   return (
-    <div className="mx-auto flex min-h-[100dvh] max-w-md flex-col bg-console-paper font-console text-console-ink">
-      <header className="px-4 pt-2">
+    // One screen, three bands: the header, the logbook (scrolls on its own if
+    // it must), and the keypad. Nothing is drawn underneath the keypad — a
+    // pinned pad over a scrolling page hid this room's own status on a phone.
+    <div className="mx-auto flex h-[100dvh] max-w-md flex-col bg-console-paper font-console text-console-ink">
+      <header className="flex-none border-b border-console-rule px-4 pb-3 pt-2">
         <div className="flex items-center justify-between">
           <a
             href={exitHref}
@@ -289,7 +303,7 @@ export default function MeterRoundStepper({
           </button>
         </nav>
         {showAll && (
-          <ul className="m-0 mt-2 grid list-none grid-cols-4 gap-1.5 p-0">
+          <ul className="m-0 mt-2 grid max-h-[40dvh] list-none grid-cols-4 gap-1.5 overflow-y-auto p-0">
             {round.stops.map((s, i) => (
               <li key={s.key}>
                 <button
@@ -311,9 +325,12 @@ export default function MeterRoundStepper({
         )}
       </header>
 
-      <form onSubmit={submit} className="flex flex-1 flex-col">
+      <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
+        {/* The band's edges fade, so a neighbouring row cut by the scroll
+            reads as "more above/below" rather than as a sliver of text. */}
+        <div className="min-h-0 flex-1 overflow-y-auto [mask-image:linear-gradient(to_bottom,transparent,#000_12px,#000_calc(100%-12px),transparent)]">
         {/* The page of the logbook: the line before, this line, the next. */}
-        <div className="mt-1 border-t border-console-rule bg-[linear-gradient(90deg,transparent_58px,#E7B9B2_58px_59.5px,transparent_59.5px)]">
+        <div className="bg-[linear-gradient(90deg,transparent_58px,#E7B9B2_58px_59.5px,transparent_59.5px)]">
           {before && (
             <button
               type="button"
@@ -330,12 +347,21 @@ export default function MeterRoundStepper({
               </span>
             </button>
           )}
-          <div className="flex min-h-28 items-center border-b border-console-rule bg-console-highlight/50">
+          <div ref={cardRef} className="flex min-h-28 scroll-my-3 items-center border-b border-console-rule bg-console-highlight/50">
             <div className="w-[58px] flex-none text-center font-hand text-[22px] font-semibold">{view.roomLabel}</div>
-            <div className="flex flex-1 flex-col gap-1.5 px-3 py-2">
-              <div className="text-base text-console-ink-soft">
-                {view.previousText === null ? 'ยังไม่เคยจดจุดนี้' : `ครั้งก่อน ${view.previousText}`}
-                {view.rateText && ` · ${view.rateText}`}
+            <div className="flex flex-1 flex-col gap-1.5 px-3 py-2.5">
+              {/* What this room needs, said on the room itself — below the
+                  card it sat under the pinned keypad and a phone never
+                  showed it (13 ธ.ค. 2569). */}
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-base text-console-ink-soft">
+                <span>
+                  {view.previousText === null ? 'ยังไม่เคยจดจุดนี้' : `ครั้งก่อน ${view.previousText}`}
+                  {view.rateText && ` · ${view.rateText}`}
+                </span>
+                {/* Plain text, not a badge: each fact is said once, where it
+                    belongs. "Must read" is the line under the keypad; "read
+                    already" is the hint under the digits. */}
+                {view.deferredNote && <span>· ข้ามไว้: {view.deferredNote}</span>}
               </div>
               <Digits
                 value={fields.currentReading}
@@ -344,6 +370,9 @@ export default function MeterRoundStepper({
                 label="เลขมิเตอร์ตอนนี้"
                 onSelect={() => setTarget('currentReading')}
               />
+              <p aria-live="polite" className={`m-0 min-h-6 text-[15px] font-semibold leading-snug ${note.tone}`}>
+                {note.text}
+              </p>
             </div>
           </div>
           {view.needsPreviousReading && (
@@ -374,24 +403,9 @@ export default function MeterRoundStepper({
           )}
         </div>
 
-        {stop.required && (
-          <p className="mx-4 mt-2 rounded-md border-l-4 border-console-ink bg-console-spine px-3 py-1.5 text-[15px] font-medium text-console-ink">
-            ห้องนี้มีผู้เช่า — ต้องจด ปิดรอบไม่ได้ถ้ายังไม่จด
-          </p>
-        )}
-
-        {view.deferredNote && (
-          <p className="mx-4 mt-2 rounded-md bg-console-spine px-3 py-1.5 text-[15px] text-console-ink-soft">
-            ข้ามไว้รอบแรก: {view.deferredNote}
-          </p>
-        )}
-
-        <p aria-live="polite" className={`min-h-[54px] px-4 py-2 text-center text-base font-semibold leading-snug ${note.tone}`}>
-          {note.text}
-        </p>
 
         {lastSaved && lastSaved.index !== index && (
-          <p className="mx-4 mb-2 flex items-center justify-between gap-2 rounded-lg bg-console-ok-bg px-3 py-1.5 text-[15px] text-console-ok">
+          <p className="mx-4 mt-3 flex items-center justify-between gap-2 rounded-lg bg-console-ok-bg px-3 py-1.5 text-[15px] text-console-ok">
             <span>บันทึกห้อง {lastSaved.label}: {lastSaved.figure.toLocaleString('en-US')}</span>
             <button type="button" onClick={() => open(lastSaved.index)} className={`font-semibold underline ${FOCUS}`}>
               แก้
@@ -399,20 +413,15 @@ export default function MeterRoundStepper({
           </p>
         )}
 
-        {stop.state === 'entered' && (
-          <p className="mx-4 mb-2 rounded-lg bg-console-spine px-3 py-1.5 text-[15px] text-console-ink-soft">
-            ห้องนี้จดรอบนี้แล้ว — แก้ตัวเลขแล้วกดบันทึก ค่าใหม่จะแทนค่าเดิม
-          </p>
-        )}
-
-        {error && (
-          <p role="alert" className="mx-4 mb-2 rounded-lg border-l-4 border-console-crit bg-console-crit-bg px-3 py-2 text-[15px] font-medium text-console-crit">
-            {error}
-          </p>
-        )}
+        </div>
 
         {/* The thumb zone: the pad, the one action, and the quiet way out. */}
-        <div className="sticky bottom-0 mt-auto bg-console-paper px-3.5 pb-[max(14px,env(safe-area-inset-bottom))] pt-1">
+        <div className="flex-none border-t border-console-rule bg-console-paper px-3.5 pb-[max(14px,env(safe-area-inset-bottom))] pt-3">
+          {error && (
+            <p role="alert" className="mb-2 rounded-lg border-l-4 border-console-crit bg-console-crit-bg px-3 py-2 text-[15px] font-medium text-console-crit">
+              {error}
+            </p>
+          )}
           <div className="grid grid-cols-3 gap-[7px]">
             {(['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0'] as const).map((key) => (
               <PadButton key={key} onPress={() => press(key)} label={key === '.' ? 'จุดทศนิยม' : key}>
@@ -433,8 +442,8 @@ export default function MeterRoundStepper({
           {!canSkip(round) ? (
             // A let room on the sweep: ข้าม is not an answer any more. ✕ พักก่อน
             // still leaves, and the round reopens here next time.
-            <p className="mt-2 text-center text-[15px] font-medium text-console-ink-soft">
-              ห้องนี้ข้ามไม่ได้ — มีผู้เช่า ต้องจดเลขมิเตอร์
+            <p className="mb-0 mt-1 flex min-h-11 items-center justify-center text-[15px] font-medium text-console-crit">
+              มีผู้เช่า — ข้ามไม่ได้ ต้องจดก่อนปิดรอบ
             </p>
           ) : skipping ? (
             <div className="mt-2 flex gap-2">
@@ -550,7 +559,7 @@ function PadButton({
       type="button"
       onClick={onPress}
       aria-label={label}
-      className={`h-[54px] rounded-[10px] border-[1.5px] border-console-ink text-console-ink active:bg-console-highlight ${
+      className={`h-[50px] rounded-[10px] border-[1.5px] border-console-ink text-console-ink active:bg-console-highlight ${
         quiet ? 'bg-transparent text-base font-semibold' : 'bg-console-card font-hand text-2xl font-semibold'
       } ${FOCUS}`}
     >
