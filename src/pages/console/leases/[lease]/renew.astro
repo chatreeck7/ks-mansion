@@ -8,7 +8,7 @@ import ErrorSummary from '@/components/console/ErrorSummary.astro';
 import FormField from '@/components/console/FormField.astro';
 import Notice from '@/components/console/Notice.astro';
 import { dateToInput } from '@/lib/console/lease-form';
-import { renewalBlocker, renewalFromForm, type RenewalErrors, type RenewalFormValues } from '@/lib/console/lease-renewal';
+import { renewalBlocker, renewalFromForm, signingDates, type RenewalErrors, type RenewalFormValues } from '@/lib/console/lease-renewal';
 import { consolePath } from '@/lib/console/paths';
 import { rentChangeCycles } from '@/lib/console/rent-change-form';
 import { ACTIONS, FOCUS, PROSE, RADIO } from '@/lib/console/ui';
@@ -57,6 +57,7 @@ const changes = rentChangesFor(lease.id, allChanges);
 // old end date must not cut the list short.
 const cycles = rentChangeCycles({ id: lease.id, endDate: null }, bills, now);
 const currentRate = rentRateFor(lease, changes, cycleFor(now));
+const signings = signingDates(lease);
 
 let error: string | null = null;
 let fieldErrors: RenewalErrors = {};
@@ -117,8 +118,14 @@ if (Astro.request.method === 'POST' && !blocker) {
       <dl class:list={[PROSE, 'm-0 grid grid-cols-[auto_1fr] gap-x-5 gap-y-1']}>
         <dt class="text-console-ink-soft">ระยะสัญญา</dt>
         <dd>{leaseTermLabel(lease)}</dd>
-        <dt class="text-console-ink-soft">ทำสัญญาล่าสุด</dt>
-        <dd>{lease.signedDate ? formatThaiDate(lease.signedDate) : 'ไม่ได้บันทึก'}</dd>
+        <dt class="text-console-ink-soft">ทำสัญญา</dt>
+        <dd>{signings.length === 0 ? 'ไม่ได้บันทึกวันที่' : formatThaiDate(signings[0]!)}</dd>
+        {signings.length > 1 && (
+          <Fragment>
+            <dt class="text-console-ink-soft">ต่อสัญญา</dt>
+            <dd>{signings.slice(1).map((date) => formatThaiDate(date)).join(', ')}</dd>
+          </Fragment>
+        )}
         <dt class="text-console-ink-soft">ค่าเช่า</dt>
         <dd><span class="font-figure">{formatBaht(currentRate)}</span> บาท/เดือน</dd>
       </dl>

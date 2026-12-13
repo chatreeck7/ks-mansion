@@ -68,6 +68,8 @@ export function leaseDraftFromForm(form: FormData): LeaseDraft {
     startDate: dateFromInput(text('startDate')) ?? new Date(NaN),
     endDate: dateFromInput(text('endDate')),
     signedDate: dateFromInput(text('signedDate')),
+    // A new lease has been signed once; renewals add to this (lease-renewal.ts).
+    earlierSignedDates: [],
     rentRate: numberField(form, 'rentRate'),
     deposit: numberField(form, 'deposit'),
     advanceRent: numberField(form, 'advanceRent'),

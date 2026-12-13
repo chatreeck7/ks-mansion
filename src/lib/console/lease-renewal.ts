@@ -15,8 +15,8 @@ import { rentChangeFromForm } from './rent-change-form';
  * move-in. What changes is what is re-signed:
  *
  * - **`signedDate` becomes the renewal date**, so the contract printed after
- *   it carries the day it was signed again. The original signing day is not
- *   kept — `startDate` still says when the tenancy began.
+ *   it carries the day it was signed again. The date it replaces is
+ *   appended to `earlierSignedDates`, so every signing stays on record.
  * - **The end date** is cleared (open-ended again — a tenant who gave notice
  *   and then stayed) or set to a new day; `endReason` is cleared either way,
  *   since the lease is running.
@@ -51,12 +51,12 @@ export interface RenewalFormValues {
 export type RenewalErrors = Partial<Record<keyof RenewalFormValues, string>>;
 
 export type RenewalResult =
-  | { lease: Pick<Lease, 'signedDate' | 'endDate' | 'endReason'>; rentChange: RentChangeDraft | null; errors?: undefined }
+  | { lease: Pick<Lease, 'signedDate' | 'earlierSignedDates' | 'endDate' | 'endReason'>; rentChange: RentChangeDraft | null; errors?: undefined }
   | { errors: RenewalErrors; lease?: undefined; rentChange?: undefined };
 
 export function renewalFromForm(
   values: RenewalFormValues,
-  lease: Pick<Lease, 'id' | 'rentRate' | 'startDate'>,
+  lease: Pick<Lease, 'id' | 'rentRate' | 'startDate' | 'signedDate' | 'earlierSignedDates'>,
   cycles: readonly BillingCycle[],
   changes: readonly RentChange[],
 ): RenewalResult {
@@ -65,6 +65,11 @@ export function renewalFromForm(
   const renewedOn = dateFromInput(values.renewedOn);
   if (!renewedOn) errors.renewedOn = 'ใส่วันที่ต่อสัญญา';
   else if (renewedOn.getTime() < lease.startDate.getTime()) errors.renewedOn = 'วันที่ต่อสัญญาต้องไม่ก่อนวันเริ่มเช่า';
+  // The history is kept in order: a renewal comes after the last signing.
+  // The same day again is a form sent twice, not a second renewal.
+  else if (lease.signedDate && renewedOn.getTime() <= lease.signedDate.getTime()) {
+    errors.renewedOn = `วันที่ต่อสัญญาต้องหลังวันทำสัญญาครั้งล่าสุด (${formatThaiDate(lease.signedDate)})`;
+  }
 
   let endDate: Date | null = null;
   if (values.endMode === 'date') {
@@ -96,7 +101,8 @@ export function renewalFromForm(
   }
 
   if (Object.keys(errors).length > 0 || !renewedOn) return { errors };
-  return { lease: { signedDate: renewedOn, endDate, endReason: null }, rentChange };
+  const earlierSignedDates = lease.signedDate ? [...lease.earlierSignedDates, lease.signedDate] : [...lease.earlierSignedDates];
+  return { lease: { signedDate: renewedOn, earlierSignedDates, endDate, endReason: null }, rentChange };
 }
 
 /**
@@ -119,4 +125,9 @@ export function firstBillOnOrAfter(date: Date): BillingCycle {
   const cycle = cycleFor(date);
   const day = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
   return cycle.issueDate.getTime() < day ? nextCycle(cycle) : cycle;
+}
+
+/** Every signing of a lease, oldest first — the first one, then each ต่อสัญญา. */
+export function signingDates(lease: Pick<Lease, 'signedDate' | 'earlierSignedDates'>): Date[] {
+  return lease.signedDate ? [...lease.earlierSignedDates, lease.signedDate] : [...lease.earlierSignedDates];
 }

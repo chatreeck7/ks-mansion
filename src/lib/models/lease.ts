@@ -44,6 +44,13 @@ export interface Lease extends Archivable {
    */
   signedDate: Date | null;
   /**
+   * Every signing before `signedDate`, oldest first. A renewal (ต่อสัญญา)
+   * re-signs on the same lease and moves the previous `signedDate` here, so
+   * the contract prints the latest date and the first one is not lost.
+   * Empty for a lease never renewed.
+   */
+  earlierSignedDates: Date[];
+  /**
    * How the tenancy ended. `null` while it is still running.
    *
    * `absconded` is `( หนี )` in บัญชีแจ้งคนเข้า-ออก — common enough in the

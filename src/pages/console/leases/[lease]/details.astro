@@ -17,6 +17,7 @@ import {
 import MoveInTermsFields from '@/components/console/MoveInTermsFields.astro';
 import { firstBillSummary } from '@/lib/models/move-in';
 import { consolePath } from '@/lib/console/paths';
+import { formatThaiDate } from '@/lib/format/thai';
 import { getLeaseRepository, getRoomRepository, getSettingsRepository } from '@/lib/repositories';
 
 /**
@@ -63,6 +64,13 @@ if (Astro.request.method === 'POST') {
   terms = { ...lease, ...moveInTermsFromForm(form) };
   preview = firstBillSummary(terms);
   error = figureProblems(form, { bookingFee: 'ค่ามัดจำ/จองห้อง', proratePerDay: 'บาทต่อวัน', startMeter: 'มิเตอร์ไฟเริ่มต้น' });
+  // After a renewal this is the latest signing, and the earlier ones are on
+  // record before it; the store would refuse an out-of-order date in English.
+  const lastEarlier = lease.earlierSignedDates.at(-1);
+  const signed = dateFromInput(values.signedDate);
+  if (!error && lastEarlier && (!signed || signed.getTime() <= lastEarlier.getTime())) {
+    error = `วันที่ทำสัญญาครั้งล่าสุดต้องหลัง ${formatThaiDate(lastEarlier)} (วันทำสัญญาครั้งก่อน)`;
+  }
   if (!error && form.get('intent') !== 'preview') try {
     await repository.updateLease(lease.id, {
       signedDate: dateFromInput(values.signedDate),
@@ -85,8 +93,10 @@ if (Astro.request.method === 'POST') {
     <DetailSection heading="ข้อมูลสัญญา">
       <ErrorSummary message={error} />
       <form method="POST" class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <FormField name="signedDate" label="วันที่ทำสัญญา" type="date" value={values.signedDate} span="half"
-          hint="ถ้าเว้นว่าง สัญญาจะลงวันเริ่มเช่าแทน" />
+        <FormField name="signedDate" label={lease.earlierSignedDates.length > 0 ? 'วันที่ทำสัญญา (ครั้งล่าสุด)' : 'วันที่ทำสัญญา'} type="date" value={values.signedDate} span="half"
+          hint={lease.earlierSignedDates.length > 0
+            ? `ต่อสัญญามาแล้ว — ครั้งก่อนๆ: ${lease.earlierSignedDates.map((date) => formatThaiDate(date)).join(', ')}`
+            : 'ถ้าเว้นว่าง สัญญาจะลงวันเริ่มเช่าแทน'} />
         <FormField name="bookingFee" label="ค่ามัดจำ/จองห้อง" type="number" value={values.bookingFee} span="half" min={0} inputmode="numeric" />
         <FormField name="coTenantName" label="ผู้เช่าคนที่ 2" value={values.coTenantName} hint="เว้นว่างถ้าไม่มี" />
         <MoveInTermsFields {...moveInFormValues(terms, settings.prorate_per_day)} {preview} />

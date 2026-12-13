@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { makeLease } from '@/lib/test-support/fixtures';
 import type { RentChange } from '@/lib/models/rent-change';
-import { contractRentRate, renewalBlocker, renewalFromForm, type RenewalFormValues } from './lease-renewal';
+import { contractRentRate, renewalBlocker, renewalFromForm, signingDates, type RenewalFormValues } from './lease-renewal';
 import { rentChangeCycles } from './rent-change-form';
 
 const NOW = new Date(2026, 11, 13);
-const lease = makeLease({ id: 'l-1', rentRate: 2200, startDate: new Date(2025, 0, 1), endDate: new Date(2026, 11, 31), endReason: null });
+const lease = makeLease({
+  id: 'l-1', rentRate: 2200, startDate: new Date(2025, 0, 1), endDate: new Date(2026, 11, 31), endReason: null,
+  signedDate: new Date(2024, 11, 28), earlierSignedDates: [],
+});
 const cycles = rentChangeCycles({ id: 'l-1', endDate: null }, [], NOW);
 const change = (effectiveCycle: string, rentRate: number): RentChange => ({
   id: `rc-${effectiveCycle}`, leaseId: 'l-1', effectiveCycle, rentRate, note: '', archived: false,
@@ -29,7 +32,7 @@ describe('renewalBlocker', () => {
 describe('renewalFromForm', () => {
   it('re-signs open-ended with no rent change', () => {
     expect(renewalFromForm(values(), lease, cycles, [])).toEqual({
-      lease: { signedDate: new Date(2026, 11, 13), endDate: null, endReason: null },
+      lease: { signedDate: new Date(2026, 11, 13), earlierSignedDates: [new Date(2024, 11, 28)], endDate: null, endReason: null },
       rentChange: null,
     });
   });
@@ -60,6 +63,24 @@ describe('renewalFromForm', () => {
   it('refuses a missing or too-early renewal date', () => {
     expect(renewalFromForm(values({ renewedOn: '' }), lease, cycles, []).errors?.renewedOn).toBeTruthy();
     expect(renewalFromForm(values({ renewedOn: '2024-06-01' }), lease, cycles, []).errors?.renewedOn).toBeTruthy();
+  });
+});
+
+describe('the signing history', () => {
+  it('appends each renewal’s previous signing, oldest first', () => {
+    const once = { ...lease, signedDate: new Date(2025, 11, 10), earlierSignedDates: [new Date(2024, 11, 28)] };
+    expect(renewalFromForm(values(), once, cycles, []).lease?.earlierSignedDates).toEqual([
+      new Date(2024, 11, 28), new Date(2025, 11, 10),
+    ]);
+    expect(signingDates({ signedDate: new Date(2026, 11, 13), earlierSignedDates: once.earlierSignedDates })).toHaveLength(2);
+  });
+
+  it('keeps nothing when the first signing was never recorded', () => {
+    expect(renewalFromForm(values(), { ...lease, signedDate: null }, cycles, []).lease?.earlierSignedDates).toEqual([]);
+  });
+
+  it('refuses a renewal on or before the last signing', () => {
+    expect(renewalFromForm(values({ renewedOn: '2024-12-28' }), { ...lease, startDate: new Date(2024, 0, 1) }, cycles, []).errors?.renewedOn).toMatch(/ครั้งล่าสุด/);
   });
 });
 

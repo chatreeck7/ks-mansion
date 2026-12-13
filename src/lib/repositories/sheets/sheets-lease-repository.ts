@@ -54,6 +54,8 @@ const CONTRACT: TabContract = {
     'billing_start_date',
     'prorate_per_day',
     'start_meter',
+    // ต่อสัญญา: signings before `signed_date`, oldest first. Blank when never renewed.
+    'earlier_signed_dates',
   ],
   identity: ['id', 'room_id', 'tenant_id', 'start_date'],
 };
@@ -84,6 +86,15 @@ function parseDate(raw: string, rowNumber: number, column: string): Date {
     );
   }
   return date;
+}
+
+/** Thai dates separated by commas — `28 ธ.ค. 2567, 13 ธ.ค. 2569`. Blank is none. */
+function parseDateList(raw: string, rowNumber: number, column: string): Date[] {
+  return raw
+    .split(',')
+    .map((part) => part.trim())
+    .filter((part) => part !== '')
+    .map((part) => parseDate(part, rowNumber, column));
 }
 
 function parseMoney(tab: Tab, row: string[], rowNumber: number, column: string): number {
@@ -134,6 +145,18 @@ function parseLease(tab: Tab, row: string[], rowNumber: number): Lease {
   const signedRaw = cellValue(tab, row, 'signed_date');
   const signedDate = signedRaw ? parseDate(signedRaw, rowNumber, 'signed_date') : null;
 
+  const earlierSignedDates = parseDateList(cellValue(tab, row, 'earlier_signed_dates'), rowNumber, 'earlier_signed_dates');
+  for (let i = 0; i < earlierSignedDates.length; i++) {
+    const later = i + 1 < earlierSignedDates.length ? earlierSignedDates[i + 1]! : signedDate;
+    if (later && earlierSignedDates[i]!.getTime() >= later.getTime()) {
+      throw new SheetRowError(
+        TAB_NAME,
+        rowNumber,
+        `"earlier_signed_dates" must be oldest first and before "signed_date", got "${cellValue(tab, row, 'earlier_signed_dates')}"`,
+      );
+    }
+  }
+
   const endReason = optionalEnumCell(tab, row, rowNumber, 'end_reason', END_REASONS);
   // A tenancy cannot have ended in a particular way and still be running.
   // Left unchecked this reads as an active lease that also absconded, and
@@ -158,6 +181,7 @@ function parseLease(tab: Tab, row: string[], rowNumber: number): Lease {
     startDate,
     endDate,
     signedDate,
+    earlierSignedDates,
     rentRate: parseMoney(tab, row, rowNumber, 'rent_rate'),
     deposit: parseMoney(tab, row, rowNumber, 'deposit'),
     advanceRent: parseMoney(tab, row, rowNumber, 'advance_rent'),
@@ -201,6 +225,9 @@ function toRowValues(fields: Partial<LeaseDraft>): RowValues {
   }
   if (fields.signedDate !== undefined) {
     values['signed_date'] = fields.signedDate ? formatThaiDate(fields.signedDate) : '';
+  }
+  if (fields.earlierSignedDates !== undefined) {
+    values['earlier_signed_dates'] = fields.earlierSignedDates.map(formatThaiDate).join(', ');
   }
   if (fields.rentRate !== undefined) values['rent_rate'] = fields.rentRate;
   if (fields.deposit !== undefined) values['deposit'] = fields.deposit;

@@ -13,9 +13,10 @@ import {
   settlementLabel,
   type Lease,
 } from '@/lib/models/lease';
-import { formatBaht } from '@/lib/format/thai';
+import { formatBaht, formatThaiDate } from '@/lib/format/thai';
 import { consolePath } from '@/lib/console/paths';
 import { rentChangeCycleIdLabel } from '@/lib/console/rent-change-form';
+import { signingDates } from '@/lib/console/lease-renewal';
 import { cycleFor } from '@/lib/models/billing-cycle';
 import { rentChangesFor, rentRateFor, type RentChange } from '@/lib/models/rent-change';
 
@@ -101,6 +102,15 @@ const running = (lease: Lease) => !lease.endDate || lease.endDate.getTime() >= n
                   </span>
                 ))}
               </dd>
+              {lease.earlierSignedDates.length > 0 && (
+                <Fragment>
+                  <dt class="text-console-ink-soft">ทำสัญญา</dt>
+                  <dd class="m-0">
+                    {formatThaiDate(signingDates(lease)[0]!)}
+                    <span class="text-console-ink-soft"> · ต่อสัญญา {signingDates(lease).slice(1).map((date) => formatThaiDate(date)).join(', ')}</span>
+                  </dd>
+                </Fragment>
+              )}
               <dt class="text-console-ink-soft">เงินประกัน</dt>
               <dd class="m-0 font-figure">{formatBaht(lease.deposit)}</dd>
               <dt class="text-console-ink-soft">ค่าเช่าล่วงหน้า</dt>
