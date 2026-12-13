@@ -8,8 +8,35 @@ import PageHeader from '@/components/console/PageHeader.astro';
 import { consolePath } from '@/lib/console/paths';
 import StatusPill from '@/components/console/StatusPill.astro';
 import { checkDatastoreHealth } from '@/lib/repositories/health';
+import { leaseOverlaps, type RoomOverlap } from '@/lib/console/lease-overlaps';
+import { leaseTermLabel, type Lease } from '@/lib/models/lease';
+import { displayName } from '@/lib/models/tenant';
+import { LINK, PROSE } from '@/lib/console/ui';
+import { getLeaseRepository, getRoomRepository, getTenantRepository } from '@/lib/repositories';
 
-const { datastore, tabs } = await checkDatastoreHealth(Astro.locals.runtime?.env);
+const env = Astro.locals.runtime?.env;
+const { datastore, tabs } = await checkDatastoreHealth(env);
+
+/**
+ * สัญญาที่ทับกัน: rooms where the sheet holds two leases over the same days,
+ * saved before the one-tenancy-per-room rule or typed in by hand. Read
+ * separately from the tab checks above — if the leases tab cannot be read,
+ * that card already says why, and this one only says it could not look.
+ */
+let overlaps: RoomOverlap[] | null = null;
+let tenantName = (_lease: Lease) => '';
+try {
+  const [leases, rooms, tenants] = await Promise.all([
+    getLeaseRepository(env).listLeases(),
+    getRoomRepository(env).listRooms(),
+    getTenantRepository(env).listTenants(),
+  ]);
+  overlaps = leaseOverlaps(leases, rooms);
+  const names = new Map(tenants.map((t) => [t.id, displayName(t)]));
+  tenantName = (lease) => names.get(lease.tenantId) ?? 'ไม่พบชื่อผู้เช่า';
+} catch {
+  overlaps = null;
+}
 
 const failed = tabs.filter((tab) => tab.status === 'failed').length;
 const onSheets = datastore.backend === 'sheets';
@@ -146,6 +173,51 @@ const onSheets = datastore.backend === 'sheets';
           จำนวนรายการนับเฉพาะที่อ่านกลับมาได้ ไม่รวมรายการที่เก็บเข้าคลัง (archived)
           — ถ้าตัวเลขไม่ตรงกับที่คาด แปลว่าชีตกับคอนโซลมองไม่ตรงกัน
         </p>
+      )
+    }
+  </DetailSection>
+
+  <DetailSection heading="สัญญาที่ทับกัน">
+    {
+      overlaps === null ? (
+        <p class:list={[PROSE, 'text-console-ink-soft']}>ตรวจไม่ได้ เพราะอ่านแท็บสัญญา ห้อง หรือผู้เช่าไม่ผ่าน — ดูแท็บข้อมูลด้านบน</p>
+      ) : overlaps.length === 0 ? (
+        <div class="flex flex-wrap items-center gap-3">
+          <StatusPill tone="ok" label="ไม่มี" />
+          <span class="text-sm text-console-ink-soft">ทุกห้องมีสัญญาที่ใช้อยู่ไม่เกินหนึ่งฉบับในแต่ละช่วง</span>
+        </div>
+      ) : (
+        <>
+          <p class:list={[PROSE, 'mb-1']}>
+            <StatusPill tone="crit" label={`${overlaps.length} ห้อง`} /> มีสัญญามากกว่าหนึ่งฉบับในช่วงเดียวกัน ห้องนี้อาจถูกคิดเงินซ้ำ
+          </p>
+          <p class:list={[PROSE, 'mb-4 text-console-ink-soft']}>
+            เปิดหน้าห้อง แล้วบันทึกวันสิ้นสุดของสัญญาที่จบไปแล้ว หรือยกเลิกฉบับที่บันทึกผิด
+          </p>
+          <ul class="m-0 flex list-none flex-col gap-4 p-0">
+            {overlaps.map((room) => (
+              <li class="rounded-lg border border-console-line px-4 py-3">
+                <div class="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                  <span class="font-hand text-lg font-semibold">ห้อง {room.roomLabel}</span>
+                  <a href={consolePath(`console/rooms/${room.roomId}`)} class:list={[LINK, 'text-[15px] font-medium']}>เปิดหน้าห้องเพื่อแก้ →</a>
+                </div>
+                <ul class="m-0 flex list-none flex-col gap-3 p-0">
+                  {room.pairs.map(([earlier, later]) => (
+                    <li class:list={[PROSE, 'border-l-2 border-console-crit pl-3 text-[15px]']}>
+                      {[earlier, later].map((lease, i) => (
+                        <>
+                          {i === 1 && <span class="my-1 block text-sm font-medium text-console-crit">ทับกับ</span>}
+                          <span class="block font-semibold">{tenantName(lease)}</span>
+                          <span class="block whitespace-nowrap text-console-ink-soft">{leaseTermLabel(lease)}</span>
+                        </>
+                      ))}
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        </>
       )
     }
   </DetailSection>

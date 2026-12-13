@@ -190,6 +190,17 @@ const LEASES_HEADER = [
  * Rents match the corrected per-room rates above — rent alone, never a
  * month's total.
  */
+/**
+ * Where a filler tenancy cannot start on the usual day because a
+ * hand-written one above still holds the room. 102 is t-002's until they
+ * move to 105 on 28 ก.พ. 2569; the next tenant takes it over that day (a
+ * same-day handover). Without this the seed held two running leases on 102
+ * — exactly what the health page's สัญญาที่ทับกัน check exists to catch.
+ */
+const FILLER_START: Record<string, string> = {
+  '102': thaiDate(2026, 2, 28),
+};
+
 const LEASE_ROWS: (string | number)[][] = [
   ['l-001', '101', 't-001',
    thaiDate(2025, 1, 1), '', thaiDate(2024, 12, 28),
@@ -219,7 +230,7 @@ const LEASE_ROWS: (string | number)[][] = [
   // one and two, which is what the real sheet's ค่าน้ำ column only ever shows.
   ...UNTENANTED.map((room, i) => [
     `l-${String(i + 6).padStart(3, '0')}`, room, `t-${String(i + 5).padStart(3, '0')}`,
-    thaiDate(2025, 2, 1), '', thaiDate(2025, 1, 20),
+    FILLER_START[room] ?? thaiDate(2025, 2, 1), '', thaiDate(2025, 1, 20),
     RENT_RATE[room] ?? 2500, 5000, RENT_RATE[room] ?? 2500, (i % 2) + 1,
     '', '', '', '', '', '', '',
   ]),
