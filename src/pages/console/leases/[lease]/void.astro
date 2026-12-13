@@ -11,7 +11,7 @@ import { consolePath } from '@/lib/console/paths';
 import { formatBaht } from '@/lib/format/thai';
 import { leaseTermLabel } from '@/lib/models/lease';
 import { displayName } from '@/lib/models/tenant';
-import { FOCUS } from '@/lib/console/ui';
+import { ACTIONS, FOCUS, PROSE } from '@/lib/console/ui';
 import {
   getBillRepository,
   getLeaseRepository,
@@ -69,7 +69,7 @@ if (Astro.request.method === 'POST' && !lease.archived) {
   <a href={roomHref} class:list={['mb-3 inline-flex min-h-11 items-center text-base font-medium text-console-ink-soft no-underline hover:text-console-ink', FOCUS]}>← กลับไปห้อง {roomLabel}</a>
   <DetailSheet title={`ห้อง ${roomLabel}`} meta="ยกเลิกสัญญาที่บันทึกผิด">
     <DetailSection heading="สัญญาที่จะยกเลิก">
-      <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[15px]">
+      <dl class:list={[PROSE, 'm-0 grid grid-cols-[auto_1fr] gap-x-5 gap-y-1']}>
         <dt class="text-console-ink-soft">ผู้เช่า</dt>
         <dd>{tenant ? displayName(tenant) : lease.tenantId}</dd>
         <dt class="text-console-ink-soft">ระยะเวลา</dt>
@@ -81,33 +81,37 @@ if (Astro.request.method === 'POST' && !lease.archived) {
       </dl>
     </DetailSection>
 
-    <DetailSection heading="ยกเลิก">
+    <DetailSection heading={lease.archived ? 'สถานะ' : blockers.length > 0 ? 'ยกเลิกไม่ได้' : 'ก่อนยกเลิก'}>
       <ErrorSummary message={error} />
       {
         lease.archived ? (
-          <Notice tone="mute">สัญญานี้ถูกยกเลิกไปแล้ว</Notice>
+          <Notice tone="mute" flush>สัญญานี้ถูกยกเลิกไปแล้ว</Notice>
         ) : blockers.length > 0 ? (
           <>
-            <Notice tone="warn">ยกเลิกสัญญานี้ไม่ได้</Notice>
-            <ul class="mb-3 mt-0 list-disc pl-5 text-[15px]">
+            <ul class:list={[PROSE, 'm-0 list-disc space-y-2 pl-5']}>
               {blockers.map((reason) => <li>{reason}</li>)}
             </ul>
-            <Button href={consolePath(`console/leases/${lease.id}/end`)} variant="secondary">ไปบันทึกวันสิ้นสุดแทน</Button>
+            <div class={ACTIONS}>
+              <Button href={consolePath(`console/leases/${lease.id}/end`)} size="lg">ไปบันทึกวันสิ้นสุดแทน</Button>
+              <Button href={roomHref} variant="secondary" size="lg">กลับไปห้อง</Button>
+            </div>
           </>
         ) : (
           <>
-            <p class="mb-2 mt-0 text-[15px]">
-              ใช้เมื่อ<strong>บันทึกสัญญานี้ผิด</strong> เช่น ผิดห้อง ผิดคน หรือบันทึกซ้ำ
-              สัญญาจะหายไปจากห้องและจากผู้เช่า เหมือนไม่เคยบันทึก (ในชีตยังเก็บแถวไว้ ไม่ได้ลบทิ้ง)
+            <p class:list={[PROSE, 'mb-3']}>
+              ใช้เมื่อ<strong class="font-semibold">บันทึกสัญญานี้ผิด</strong> เช่น ผิดห้อง ผิดคน หรือบันทึกซ้ำ
             </p>
-            <p class="mb-4 mt-0 text-[15px] text-console-ink-soft">
-              ถ้าผู้เช่าอยู่จริงแล้วย้ายออก อย่าใช้ปุ่มนี้ — ให้
-              <a href={consolePath(`console/leases/${lease.id}/end`)} class="text-console-ink underline underline-offset-2">บันทึกวันสิ้นสุด</a>
-              แทน เพื่อให้ประวัติและบัญชีคนเข้า-ออกยังครบ
-            </p>
-            <form method="POST" data-void-lease data-room={roomLabel} class="flex flex-wrap gap-2">
-              <Button type="submit" variant="danger">ยกเลิกสัญญานี้</Button>
-              <Button href={roomHref} variant="secondary">ไม่ยกเลิก</Button>
+            <ul class:list={[PROSE, 'm-0 list-disc space-y-1.5 pl-5 text-console-ink-soft']}>
+              <li>สัญญาจะหายไปจากห้องและจากผู้เช่า เหมือนไม่เคยบันทึก</li>
+              <li>แถวในชีตยังเก็บไว้ (เก็บเข้าคลัง) ไม่ได้ลบทิ้ง</li>
+            </ul>
+
+            {/* One line: Notice keeps whitespace (pre-wrap), so line breaks here would show. */}
+            <Notice tone="info" flush class="mt-5 leading-[1.7]">ผู้เช่าอยู่จริงแล้วย้ายออก? อย่าใช้ปุ่มนี้ ให้<a href={consolePath(`console/leases/${lease.id}/end`)} class="mx-1 font-semibold text-console-info underline underline-offset-2">บันทึกวันสิ้นสุด</a>แทน เพื่อให้ประวัติและบัญชีคนเข้า-ออกยังครบ</Notice>
+
+            <form method="POST" data-void-lease data-room={roomLabel} class={ACTIONS}>
+              <Button type="submit" variant="danger" size="lg">ยกเลิกสัญญานี้</Button>
+              <Button href={roomHref} variant="secondary" size="lg">ไม่ยกเลิก</Button>
             </form>
           </>
         )

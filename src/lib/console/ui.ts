@@ -75,5 +75,22 @@ export const LINK =
 /** Small uppercase-free eyebrow above a title: "ขั้น 3 จาก 6". */
 export const EYEBROW = 'mb-0 text-sm font-semibold text-console-ink-soft';
 
+/**
+ * Running Thai text: explanations, lists, label–value rows.
+ *
+ * 1.7, not the 1.5 the console reset gives `p`: Thai stacks vowels and tone
+ * marks above and below the line (ทิ้ง, ผู้), and at 1.5 two wrapped lines
+ * of 15–16px Sarabun nearly touch — the page reads as one grey block. See
+ * docs/console-design-system.md → Spacing.
+ */
+export const PROSE = 'text-base leading-[1.7] text-console-ink';
+
+/**
+ * The row of buttons that ends a block. Set apart from the text above by
+ * space and a rule, so the decision is its own step rather than the last
+ * line of a paragraph.
+ */
+export const ACTIONS = 'mt-6 flex flex-wrap items-center gap-3 border-t border-console-rule pt-4';
+
 /** Section heading inside a page or card. Mali, like a hand-written label. */
 export const SECTION_TITLE = 'mb-2 font-hand text-[17px] font-semibold tracking-normal text-console-ink';
