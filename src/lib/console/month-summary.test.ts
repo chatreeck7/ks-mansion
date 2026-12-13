@@ -49,6 +49,11 @@ describe('electricitySummaryFor', () => {
     expect(summary.floors[1]!.rows.find((r) => r.label === '202')!.electricity).toBeNull();
   });
 
+  it('tags each row with its kind of space, vacant before appliance', () => {
+    const kinds = summary.floors.flatMap((f) => f.rows.map((r) => [r.label, r.kind]));
+    expect(kinds).toEqual([['101', 'fan'], ['ร้านซักผ้า', 'common'], ['201', 'aircon'], ['202', 'vacant']]);
+  });
+
   it('titles the sheet with the utility month', () => {
     expect(summary.title).toBe('สรุปรายการค่าไฟฟ้าห้องพัก เดือน ตุลาคม 2569');
   });

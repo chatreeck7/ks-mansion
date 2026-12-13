@@ -1,7 +1,12 @@
 ---
 // src/components/console/ElectricitySummary.astro
 import { formatBaht, formatReading } from '@/lib/format/thai';
-import { shortThaiDate, type ElectricitySummary } from '@/lib/console/month-summary';
+import {
+  ELECTRICITY_KIND_LABEL,
+  shortThaiDate,
+  type ElectricityRowKind,
+  type ElectricitySummary,
+} from '@/lib/console/month-summary';
 
 /**
  * สรุปรายการค่าไฟฟ้าห้องพัก — one A4 sheet, floor by floor, with the
@@ -14,6 +19,15 @@ interface Props {
 }
 const { summary, building } = Astro.props;
 const money = (n: number) => (n === 0 ? '-' : formatBaht(n));
+/**
+ * Read by type at a glance (owner, 13 ธ.ค. 2569): every other room striped,
+ * and a ประเภท cell tinted per kind. The word is printed too, so a
+ * black-and-white printer loses nothing but the tint.
+ */
+const allRows = summary.floors.flatMap((floor) => floor.rows);
+const legend = (['aircon', 'fan', 'vacant', 'common'] as ElectricityRowKind[])
+  .map((kind) => ({ kind, label: ELECTRICITY_KIND_LABEL[kind], count: allRows.filter((row) => row.kind === kind).length }))
+  .filter((entry) => entry.count > 0);
 ---
 
 <article class="sheet bg-white text-black">
@@ -24,6 +38,7 @@ const money = (n: number) => (n === 0 ? '-' : formatBaht(n));
       <tr>
         <th class="cell w-16">ชั้น</th>
         <th class="cell text-left">ห้อง</th>
+        <th class="cell w-[4.5rem]">ประเภท</th>
         <th class="cell">วันที่อ่าน</th>
         <th class="cell">ครั้งก่อน</th>
         <th class="cell">ครั้งหลัง</th>
@@ -36,9 +51,10 @@ const money = (n: number) => (n === 0 ? '-' : formatBaht(n));
       <tbody class="keep paper-avoid">
         {floor.rows.map((row, i) => (
           <Fragment>
-            <tr>
+            <tr class:list={['room', `kind-${row.kind}`, i % 2 === 1 && 'stripe']}>
               {i === 0 && <th class="cell align-top font-semibold" rowspan={floor.rows.reduce((n, r) => n + (r.water ? 2 : 1), 0)}>ชั้นที่ {floor.floor}</th>}
-              <td class="cell">{row.label}</td>
+              <td class="cell font-semibold">{row.label}</td>
+              <td class="cell kind text-center">{ELECTRICITY_KIND_LABEL[row.kind]}</td>
               <td class="cell num">{row.readDate ? shortThaiDate(row.readDate) : ''}</td>
               {row.electricity ? (
                 <Fragment>
@@ -53,8 +69,9 @@ const money = (n: number) => (n === 0 ? '-' : formatBaht(n));
               )}
             </tr>
             {row.water && (
-              <tr class="water">
+              <tr class:list={['water', i % 2 === 1 && 'stripe']}>
                 <td class="cell ps-5">ค่าน้ำ</td>
+                <td class="cell"></td>
                 <td class="cell"></td>
                 <td class="cell num">{formatReading(row.water.previous)}</td>
                 <td class="cell num">{formatReading(row.water.current)}</td>
@@ -66,20 +83,30 @@ const money = (n: number) => (n === 0 ? '-' : formatBaht(n));
           </Fragment>
         ))}
         <tr class="subtotal">
-          <td class="cell text-right font-semibold" colspan="7">รวมเงินชั้นที่ {floor.floor}</td>
+          <td class="cell text-right font-semibold" colspan="8">รวมเงินชั้นที่ {floor.floor}</td>
           <td class="cell num font-semibold">{formatBaht(floor.subtotal)}</td>
         </tr>
       </tbody>
     ))}
     <tfoot>
       <tr class="grand">
-        <td class="cell text-right font-bold" colspan="5">รวมเงินทั้งสิ้น</td>
+        <td class="cell text-right font-bold" colspan="6">รวมเงินทั้งสิ้น</td>
         <td class="cell num font-bold">{formatReading(summary.units)}</td>
         <td class="cell"></td>
         <td class="cell num font-bold">{formatBaht(summary.total)}</td>
       </tr>
     </tfoot>
   </table>
+  {legend.length > 0 && (
+    <p class="m-0 mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
+      {legend.map((entry) => (
+        <span class="inline-flex items-center gap-1.5">
+          <span class:list={['swatch', `kind-${entry.kind}`]}></span>
+          {entry.label} {entry.count} ห้อง
+        </span>
+      ))}
+    </p>
+  )}
   {summary.unread.length > 0 && (
     <p class="m-0 mt-2 text-[13px]">* ยังไม่ได้จดมิเตอร์รอบนี้: {summary.unread.join(', ')}</p>
   )}
@@ -88,6 +115,10 @@ const money = (n: number) => (n === 0 ? '-' : formatBaht(n));
 <style>
   .sheet {
     font-family: Sarabun, 'Noto Sans Thai', sans-serif;
+    /* Stripes and tints are the point here: print them even when the
+       browser's "background graphics" box is unticked. */
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
   .cell {
     border: 1px solid #8c8073;
@@ -105,6 +136,45 @@ const money = (n: number) => (n === 0 ? '-' : formatBaht(n));
   }
   .water td {
     color: #3b4252;
+  }
+  /* Zebra: the eye stays on one room across eight columns. */
+  .stripe td {
+    background: #eeebe3;
+  }
+  /* One tint per kind, on the ประเภท cell (and its legend swatch). */
+  .kind-aircon .kind,
+  .swatch.kind-aircon {
+    background: #dbe8f7;
+    color: #1d4f8a;
+  }
+  .kind-fan .kind,
+  .swatch.kind-fan {
+    background: #e1f0e0;
+    color: #2f6b2c;
+  }
+  .kind-vacant .kind,
+  .swatch.kind-vacant {
+    background: #ebe9e4;
+    color: #5f6470;
+  }
+  .kind-common .kind,
+  .swatch.kind-common {
+    background: #f8ecd2;
+    color: #84591a;
+  }
+  /* A vacant room reads as quiet: its figures greyed, not hidden. */
+  .kind-vacant td {
+    color: #6b6f78;
+  }
+  .kind {
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .swatch {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border: 1px solid #8c8073;
   }
   .subtotal td {
     background: #faf8f3;
