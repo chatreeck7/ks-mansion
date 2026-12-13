@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cycleIssuedIn } from '@/lib/models/billing-cycle';
+import { cycleIssuedIn, isReadingDay } from '@/lib/models/billing-cycle';
 import { createSheetsBillRepository } from '@/lib/repositories/sheets/sheets-bill-repository';
 import { createSheetsMeterReadingRepository } from '@/lib/repositories/sheets/sheets-meter-reading-repository';
 import { createSeedSheets } from '@/lib/repositories/memory/seed-sheet';
@@ -7,7 +7,16 @@ import { saveRoundReading } from './meter-reading-save';
 import { startRound } from './meter-round';
 import { createSheetsRoomRepository } from '@/lib/repositories/sheets/sheets-room-repository';
 
-const NOV = cycleIssuedIn(2026, 10);
+/**
+ * A round years before any seeded reading. The seed sheet dates its meter
+ * readings relative to *today* (this cycle and the last), so a round pinned
+ * near the present collides with them once the calendar catches up — this
+ * file was pinned to พ.ย. 2569 and started failing in ธ.ค. 2569, when the
+ * seed's own round for room 101 landed after the test's. 2019 is a year the
+ * seed can never reach.
+ */
+const YEAR = 2019;
+const NOV = cycleIssuedIn(YEAR, 10);
 
 async function setup() {
   const sheet = createSeedSheets();
@@ -15,14 +24,14 @@ async function setup() {
   const bills = createSheetsBillRepository(sheet);
   // Last round's close for room 101: 27 ต.ค., 12,047 → 12,102.
   await readings.recordReading({
-    roomId: '101', meterType: 'electricity', readDate: new Date(2026, 9, 27),
+    roomId: '101', meterType: 'electricity', readDate: new Date(YEAR, 9, 27),
     previousReading: 12047, currentReading: 12102, ratePerUnit: 7, note: null,
   });
   return { sheet, readings, bills };
 }
 
 const draft = (currentReading: number) => ({
-  roomId: '101', meterType: 'electricity' as const, readDate: new Date(2026, 10, 25),
+  roomId: '101', meterType: 'electricity' as const, readDate: new Date(YEAR, 10, 25),
   previousReading: 0, currentReading, ratePerUnit: 7, note: null,
 });
 
@@ -39,7 +48,9 @@ describe('saveRoundReading', () => {
     const { saved, replaced } = await saveRoundReading({ readings, bills }, draft(12160), NOV);
     expect(saved.previousReading).toBe(12102);
     expect(replaced.map((r) => r.currentReading)).toEqual([12999]);
-    const live = (await readings.listReadingsForRoom('101')).filter((r) => r.readDate >= new Date(2026, 10, 1));
+    const live = (await readings.listReadingsForRoom('101')).filter(
+      (r) => !r.archived && r.meterType === 'electricity' && isReadingDay(NOV, r.readDate),
+    );
     expect(live.map((r) => r.currentReading)).toEqual([12160]);
   });
 
