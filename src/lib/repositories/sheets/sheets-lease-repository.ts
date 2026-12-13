@@ -1,5 +1,5 @@
 import { ARCHIVED_COLUMN } from '@/lib/models/archivable';
-import type { Lease, LeaseEndReason } from '@/lib/models/lease';
+import { overlapMessage, overlappingLeases, type Lease, type LeaseEndReason } from '@/lib/models/lease';
 import type { LeaseDraft, LeaseRepository } from '../lease-repository';
 import { formatThaiDate } from '@/lib/format/thai';
 import { parseThaiDate } from '@/lib/format/thai-parse';
@@ -245,8 +245,36 @@ export function createSheetsLeaseRepository(client: SheetsClient): LeaseReposito
   return {
     listLeases: crud.list,
     getLease: crud.get,
-    createLease: crud.create,
-    updateLease: crud.update,
+    /**
+     * One tenancy per room at a time (`overlappingLeases`). Checked here, at
+     * the store, so no screen can save around it — the pages check too, but
+     * only to say so before doing anything else (see leases/new).
+     */
+    async createLease(draft: LeaseDraft) {
+      const [clash] = overlappingLeases(await crud.list(), draft);
+      if (clash) throw new Error(overlapMessage(clash));
+      return crud.create(draft);
+    },
+
+    /**
+     * An update may not *add* an overlap. It may leave one that was already
+     * there — a hand-edited sheet can hold one — so that the screen that
+     * fixes it (บันทึกวันสิ้นสุด) is never the one that refuses.
+     */
+    async updateLease(id: string, changes: Partial<LeaseDraft>) {
+      const movesPeriod =
+        changes.roomId !== undefined || changes.startDate !== undefined || changes.endDate !== undefined;
+      if (movesPeriod) {
+        const [current, all] = await Promise.all([crud.get(id), crud.list()]);
+        if (current) {
+          const before = new Set(overlappingLeases(all, current).map((lease) => lease.id));
+          const after = overlappingLeases(all, { ...current, ...changes, id });
+          const added = after.find((lease) => !before.has(lease.id));
+          if (added) throw new Error(overlapMessage(added));
+        }
+      }
+      return crud.update(id, changes);
+    },
     archiveLease: crud.archive,
 
     async listLeasesForRoom(roomId: string) {

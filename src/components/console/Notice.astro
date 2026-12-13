@@ -29,11 +29,11 @@ const TONE = {
 <div
   role={role}
   class:list={[
-    'whitespace-pre-wrap break-words rounded-lg border-l-4 px-4 py-2.5 text-[15px] font-medium',
+    'whitespace-pre-wrap break-words rounded-lg border-l-4 px-4 py-2.5 text-[15px] font-medium leading-[1.7]',
     !flush && 'mb-4',
     TONE[tone],
     extra,
   ]}
->
-  <slot />
-</div>
+><slot /></div>
+<!-- The slot hugs the tags: with pre-wrap, the newline and indent around it
+     rendered as a blank first line and a leading space in every notice. -->

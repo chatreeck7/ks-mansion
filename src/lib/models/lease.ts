@@ -219,3 +219,54 @@ export function leaseTermLabel(lease: Lease): string {
   const end = lease.endDate ? formatThaiDate(lease.endDate) : 'ไม่กำหนด';
   return `${formatThaiDate(lease.startDate)} – ${end}`;
 }
+
+/** The part of a lease that decides whether it clashes with another. */
+export interface LeasePeriod {
+  /** Absent for a lease not yet saved. */
+  id?: string;
+  roomId: string;
+  startDate: Date;
+  endDate: Date | null;
+}
+
+/**
+ * The leases on the same room whose period overlaps this one.
+ *
+ * One room, one tenancy at a time: two running leases would bill the room
+ * twice and leave "who lives there" to a tie-break. A **same-day handover**
+ * is not a clash — the old tenant leaves on the 15th and the new one moves
+ * in on the 15th is the ordinary case, and the register records it that way.
+ * So the days may touch but not overlap: each lease must start no earlier
+ * than the other's last day, or end no later than its first.
+ *
+ * An invalid date (a form left blank) clashes with nothing; the store
+ * refuses it on its own terms, naming the field.
+ */
+export function overlappingLeases(leases: readonly Lease[], candidate: LeasePeriod): Lease[] {
+  const start = startOfDay(candidate.startDate);
+  if (Number.isNaN(start)) return [];
+  const end = candidate.endDate ? startOfDay(candidate.endDate) : Infinity;
+
+  return leases.filter((other) => {
+    if (other.archived || other.roomId !== candidate.roomId) return false;
+    if (candidate.id !== undefined && other.id === candidate.id) return false;
+    const otherStart = startOfDay(other.startDate);
+    const otherEnd = other.endDate ? startOfDay(other.endDate) : Infinity;
+    return start < otherEnd && otherStart < end;
+  });
+}
+
+/**
+ * Why a lease cannot be saved over `clash`, in the console's words, with
+ * the way out: end the old one, or cancel it if it was entered by mistake.
+ */
+export function overlapMessage(clash: Lease, tenantName?: string): string {
+  const who = tenantName ? ` ของ ${tenantName}` : '';
+  // Lines, not one sentence: Notice keeps line breaks, and three facts run
+  // together read as one grey block (docs/console-design-system.md → Spacing).
+  return [
+    `ห้องนี้มีสัญญาที่ใช้อยู่แล้ว${who} (${leaseTermLabel(clash)})`,
+    '• ผู้เช่าเดิมย้ายออกแล้ว: บันทึกวันสิ้นสุดของสัญญาเดิมก่อน — วันเข้าของคนใหม่ตรงกับวันออกของคนเดิมได้',
+    '• สัญญาเดิมบันทึกผิด: ยกเลิกสัญญานั้น',
+  ].join('\n');
+}

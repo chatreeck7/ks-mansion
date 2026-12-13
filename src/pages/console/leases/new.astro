@@ -9,6 +9,8 @@ import FormActions from '@/components/console/FormActions.astro';
 import FormField from '@/components/console/FormField.astro';
 import { formatThaiDate } from '@/lib/format/thai';
 import { displayName, type Tenant } from '@/lib/models/tenant';
+import { isActiveOn, leaseTermLabel, overlapMessage, overlappingLeases } from '@/lib/models/lease';
+import Notice from '@/components/console/Notice.astro';
 import { leaseTenantFromForm, NEW_TENANT_PREFIX } from '@/lib/console/tenant-form';
 import { consolePath } from '@/lib/console/paths';
 import { dateToInput, leaseDraftFromForm, moveInFormValues } from '@/lib/console/lease-form';
@@ -91,6 +93,30 @@ let preview: string | null = null;
  */
 let tenantMode: 'existing' | 'new' = presetTenantId ? 'existing' : 'new';
 let submittedForm: FormData | null = null;
+let clash: (typeof leases)[number] | null = null;
+
+/**
+ * Arriving from a room that already has a running lease: say so before
+ * anything is typed, not after a whole form has been filled in.
+ */
+// The latest lease still running or yet to start: the one a new lease has
+// to follow. Not just today's — a handover already booked for next week is
+// the lease that matters.
+const presetRunning = presetRoomId
+  ? (leases
+      .filter((l) => l.roomId === presetRoomId && (l.endDate === null || isActiveOn(l, new Date()) || l.startDate > new Date()))
+      .sort((a, b) => b.startDate.getTime() - a.startDate.getTime())[0] ?? null)
+  : null;
+const presetRunningName = presetRunning
+  ? (() => {
+      const who = tenants.find((t) => t.id === presetRunning.tenantId);
+      return who ? displayName(who) : '';
+    })()
+  : '';
+const presetNotice = presetRunning
+  ? `ห้องนี้มีสัญญาอยู่${presetRunningName ? ` (${presetRunningName})` : ''} ช่วง ${leaseTermLabel(presetRunning)}\n` +
+    'สัญญาใหม่ต้องเริ่มตั้งแต่วันสิ้นสุดของสัญญานี้ — ถ้าผู้เช่าเดิมย้ายออกแล้ว ให้บันทึกวันสิ้นสุดก่อน'
+  : null;
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
@@ -119,6 +145,11 @@ if (Astro.request.method === 'POST') {
       : firstBillSummary(values);
   } else if ('error' in choice) {
     error = choice.error;
+  } else if ((clash = overlappingLeases(leases, values)[0] ?? null)) {
+    // Said here, before a new tenant is created for a lease that the store
+    // would then refuse. The store checks again on its own.
+    const who = tenants.find((t) => t.id === clash!.tenantId);
+    error = overlapMessage(clash, who ? displayName(who) : undefined);
   } else {
     let created: Tenant | null = null;
     try {
@@ -179,6 +210,9 @@ const RADIO = 'h-5 w-5 accent-[#1E2D4A]';
   <DetailSheet title="เพิ่มสัญญาเช่า" meta="สัญญาเช่า">
     <DetailSection heading="รายละเอียดสัญญา">
       <ErrorSummary message={error} />
+      {presetNotice && !error && (
+        <Notice tone="warn">{presetNotice}</Notice>
+      )}
 
       <form method="POST" class="grid grid-cols-1 gap-4 sm:grid-cols-2" data-new-lease>
         <fieldset class="m-0 rounded-xl border border-console-line bg-console-spine/40 p-4 sm:col-span-2" data-tenant-choice>

@@ -3,6 +3,7 @@ import { makeLease } from '@/lib/test-support/fixtures';
 import {
   isActiveOn,
   activeLeaseFor,
+  overlappingLeases,
   endReasonLabel,
   leaseTermLabel,
   settleDeposit,
@@ -177,5 +178,42 @@ describe('settlementLabel', () => {
   it('drops the minus sign when describing a refund', () => {
     expect(settlementLabel(-1244)).toBe('คืน 1,244');
     expect(settlementLabel(-1244)).not.toContain('-');
+  });
+});
+
+describe('overlappingLeases', () => {
+  const d = (y: number, m: number, day: number) => new Date(y, m - 1, day);
+  const running = makeLease({ id: 'l-run', roomId: '101', startDate: d(2025, 1, 1), endDate: null });
+  const ended = makeLease({ id: 'l-old', roomId: '102', startDate: d(2024, 1, 1), endDate: d(2025, 1, 15) });
+  const all = [running, ended];
+
+  it('refuses a second lease on a room with a running one', () => {
+    expect(overlappingLeases(all, { roomId: '101', startDate: d(2025, 6, 1), endDate: null })).toEqual([running]);
+  });
+
+  it('refuses one backdated over a running lease', () => {
+    expect(overlappingLeases(all, { roomId: '101', startDate: d(2024, 6, 1), endDate: d(2025, 2, 1) })).toEqual([running]);
+  });
+
+  it('allows a same-day handover', () => {
+    expect(overlappingLeases(all, { roomId: '102', startDate: d(2025, 1, 15), endDate: null })).toEqual([]);
+  });
+
+  it('refuses a start before the old lease ended', () => {
+    expect(overlappingLeases(all, { roomId: '102', startDate: d(2025, 1, 14), endDate: null })).toEqual([ended]);
+  });
+
+  it('allows a lease that ends before the next begins', () => {
+    expect(overlappingLeases(all, { roomId: '101', startDate: d(2024, 1, 1), endDate: d(2025, 1, 1) })).toEqual([]);
+  });
+
+  it('ignores other rooms, archived leases and the lease itself', () => {
+    const archived = makeLease({ id: 'l-x', roomId: '103', archived: true, endDate: null });
+    expect(overlappingLeases([...all, archived], { roomId: '103', startDate: d(2025, 1, 1), endDate: null })).toEqual([]);
+    expect(overlappingLeases(all, { id: 'l-run', roomId: '101', startDate: d(2025, 1, 1), endDate: null })).toEqual([]);
+  });
+
+  it('ignores a blank start date', () => {
+    expect(overlappingLeases(all, { roomId: '101', startDate: new Date(NaN), endDate: null })).toEqual([]);
   });
 });
