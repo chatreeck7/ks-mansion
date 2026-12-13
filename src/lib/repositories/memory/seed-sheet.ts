@@ -363,6 +363,19 @@ const BILL_ROWS: (string | number)[][] = [
 
 const PAYMENTS_HEADER = ['id', 'bill_id', 'paid_on', 'amount', 'method', 'note', 'archived'];
 
+// --------------------------------------------------------- rent_changes
+
+const RENT_CHANGES_HEADER = ['id', 'lease_id', 'effective_cycle', 'rent_rate', 'note', 'archived'];
+
+/**
+ * One raise, so the rent history shows something locally: 101 (l-001,
+ * signed at 2,200) goes to 2,400 from the cycle issued 26 ก.ค. 2568.
+ * Bills seeded before that cycle keep 2,200 — the point of the tab.
+ */
+const RENT_CHANGE_ROWS: (string | number)[][] = [
+  ['rc-001', 'l-001', '2025-07', 2400, 'ขึ้นค่าเช่าตามที่แจ้งล่วงหน้า', ''],
+];
+
 /**
  * Money received against those bills, shaped to show every state a bill can
  * be in — because a screen that only ever sees "paid" locally is a screen
@@ -455,6 +468,7 @@ export function createSeedSheets(): InMemorySheets {
     meter_readings: [METER_READINGS_HEADER, ...METER_READING_ROWS],
     bills: [BILLS_HEADER, ...BILL_ROWS],
     payments: [PAYMENTS_HEADER, ...PAYMENT_ROWS],
+    rent_changes: [RENT_CHANGES_HEADER, ...RENT_CHANGE_ROWS],
     settings: [SETTINGS_HEADER, ...SETTING_ROWS],
     document_templates: [DOCUMENT_TEMPLATES_HEADER, ...DOCUMENT_TEMPLATE_ROWS],
     equipment: [EQUIPMENT_HEADER, ...EQUIPMENT_ROWS],

@@ -21,6 +21,7 @@ import {
   getPaymentRepository,
   getRoomRepository,
   getTenantRepository,
+  getRentChangeRepository
 } from '@/lib/repositories';
 
 /**
@@ -41,16 +42,17 @@ const env = Astro.locals.runtime?.env;
 const today = new Date();
 const cycle = cycleFor(today);
 
-const [rooms, leases, readings, bills, payments, tenants] = await Promise.all([
+const [rooms, leases, readings, bills, payments, tenants, rentChanges] = await Promise.all([
   getRoomRepository(env).listRooms(),
   getLeaseRepository(env).listLeases(),
   getMeterReadingRepository(env).listReadings(),
   getBillRepository(env).listBills(),
   getPaymentRepository(env).listPayments(),
   getTenantRepository(env).listTenants(),
+  getRentChangeRepository(env).listRentChanges(),
 ]);
 
-const month = monthProgress({ cycle, today, rooms, leases, readings, bills, payments });
+const month = monthProgress({ cycle, today, rooms, leases, readings, bills, payments, rentChanges });
 const tiles = buildingTiles({
   rooms,
   leases,

@@ -1,0 +1,261 @@
+---
+// src/pages/console/leases/[lease]/rent.astro
+import ConsoleFrame from '@/components/console/ConsoleFrame.astro';
+import Button from '@/components/console/Button.astro';
+import Chip from '@/components/console/Chip.astro';
+import DetailSection from '@/components/console/DetailSection.astro';
+import DetailSheet from '@/components/console/DetailSheet.astro';
+import ErrorSummary from '@/components/console/ErrorSummary.astro';
+import FormField from '@/components/console/FormField.astro';
+import Notice from '@/components/console/Notice.astro';
+import { consolePath } from '@/lib/console/paths';
+import {
+  rentChangeCancelBlocker,
+  rentChangeCycleIdLabel,
+  rentChangeCycleLabel,
+  rentChangeCycles,
+  rentChangeFromForm,
+  type RentChangeFormValues,
+} from '@/lib/console/rent-change-form';
+import { ACTIONS, FOCUS, INPUT, INPUT_ERROR, PROSE } from '@/lib/console/ui';
+import { formatBaht } from '@/lib/format/thai';
+import { cycleFor } from '@/lib/models/billing-cycle';
+import { leaseTermLabel } from '@/lib/models/lease';
+import { rentChangesFor, rentRateFor } from '@/lib/models/rent-change';
+import { displayName } from '@/lib/models/tenant';
+import {
+  getBillRepository,
+  getLeaseRepository,
+  getRentChangeRepository,
+  getRoomRepository,
+  getTenantRepository,
+} from '@/lib/repositories';
+
+/**
+ * เปลี่ยนค่าเช่า — a new rate on a running lease, from a chosen bill on,
+ * without ending the tenancy and signing a new one.
+ *
+ * The signed rate on the lease is left alone (the contract still prints
+ * it); the change is its own row in `rent_changes`, and the bill run picks
+ * the rate for each cycle from there. A change can be cancelled until a
+ * bill has gone out at it — see `rent-change-form.ts` for both rules.
+ */
+
+const env = Astro.locals.runtime?.env;
+const lease = await getLeaseRepository(env).getLease(Astro.params.lease!);
+if (!lease) {
+  return new Response(null, { status: 404, statusText: 'Not Found' });
+}
+
+const rentChanges = getRentChangeRepository(env);
+const [room, tenant, bills] = await Promise.all([
+  getRoomRepository(env).getRoom(lease.roomId),
+  getTenantRepository(env).getTenant(lease.tenantId),
+  getBillRepository(env).listBills(),
+]);
+
+const roomLabel = room?.label ?? lease.roomId;
+const roomHref = consolePath(`console/rooms/${lease.roomId}`);
+const selfHref = consolePath(`console/leases/${lease.id}/rent`);
+const now = new Date();
+
+let changes = rentChangesFor(lease.id, await rentChanges.listRentChanges());
+const cycles = rentChangeCycles(lease, bills, now);
+
+let error: string | null = null;
+let fieldErrors: Partial<Record<keyof RentChangeFormValues, string>> = {};
+let values: RentChangeFormValues = { effectiveCycle: cycles[0]?.id ?? '', rentRate: '', note: '' };
+
+if (Astro.request.method === 'POST' && !lease.archived) {
+  const form = await Astro.request.formData();
+  const action = String(form.get('action') ?? '');
+
+  if (action === 'cancel') {
+    const target = changes.find((change) => change.id === String(form.get('changeId') ?? ''));
+    const blocker = target ? rentChangeCancelBlocker(target, bills) : 'ไม่พบรายการนี้ — อาจถูกยกเลิกไปแล้ว';
+    if (blocker) {
+      error = blocker;
+    } else {
+      try {
+        await rentChanges.archiveRentChange(target!.id);
+        return Astro.redirect(`${selfHref}?cancelled=1`, 303);
+      } catch (cause) {
+        error = cause instanceof Error ? cause.message : String(cause);
+      }
+    }
+  } else {
+    values = {
+      effectiveCycle: String(form.get('effectiveCycle') ?? ''),
+      rentRate: String(form.get('rentRate') ?? ''),
+      note: String(form.get('note') ?? ''),
+    };
+    const result = rentChangeFromForm(values, lease, cycles, changes);
+    if (result.errors) {
+      fieldErrors = result.errors;
+      error = 'ยังบันทึกไม่ได้ — ดูช่องที่มีข้อความสีแดง';
+    } else {
+      try {
+        await rentChanges.createRentChange(result.draft);
+        return Astro.redirect(`${selfHref}?saved=1`, 303);
+      } catch (cause) {
+        error = cause instanceof Error ? cause.message : String(cause);
+      }
+    }
+  }
+  changes = rentChangesFor(lease.id, await rentChanges.listRentChanges());
+}
+
+const currentCycle = cycleFor(now);
+const currentRate = rentRateFor(lease, changes, currentCycle);
+const upcoming = changes.filter((change) => change.effectiveCycle > currentCycle.id);
+const saved = Astro.url.searchParams.has('saved');
+const cancelled = Astro.url.searchParams.has('cancelled');
+// Newest first: the change someone just made, or is about to undo, is on top.
+const history = [...changes].reverse();
+---
+
+<ConsoleFrame title={`เปลี่ยนค่าเช่า ห้อง ${roomLabel}`} activeSection="rooms" width="reading">
+  <a href={roomHref} class:list={['mb-3 inline-flex min-h-11 items-center text-base font-medium text-console-ink-soft no-underline hover:text-console-ink', FOCUS]}>← กลับไปห้อง {roomLabel}</a>
+
+  {saved && <Notice tone="ok" role="status">บันทึกการเปลี่ยนค่าเช่าแล้ว — บิลรอบที่เลือกจะใช้อัตราใหม่</Notice>}
+  {cancelled && <Notice tone="ok" role="status">ยกเลิกการเปลี่ยนค่าเช่าแล้ว</Notice>}
+
+  <DetailSheet title={`ห้อง ${roomLabel}`} meta={`เปลี่ยนค่าเช่า · ${tenant ? displayName(tenant) : lease.tenantId}`}>
+    <DetailSection heading="ค่าเช่าตอนนี้">
+      <dl class:list={[PROSE, 'm-0 grid grid-cols-[auto_1fr] gap-x-5 gap-y-1']}>
+        <dt class="text-console-ink-soft">ระยะสัญญา</dt>
+        <dd>{leaseTermLabel(lease)}</dd>
+        <dt class="text-console-ink-soft">ตามสัญญา</dt>
+        <dd class="font-figure">{formatBaht(lease.rentRate)} บาท/เดือน</dd>
+        <dt class="text-console-ink-soft">บิลรอบนี้</dt>
+        <dd><span class="font-figure font-semibold">{formatBaht(currentRate)}</span> บาท/เดือน <span class="text-console-ink-soft">({rentChangeCycleLabel(currentCycle)})</span></dd>
+        {upcoming.map((change) => (
+          <Fragment>
+            <dt class="text-console-ink-soft">นัดไว้</dt>
+            <dd><span class="font-figure font-semibold">{formatBaht(change.rentRate)}</span> บาท/เดือน ตั้งแต่{rentChangeCycleIdLabel(change.effectiveCycle)}</dd>
+          </Fragment>
+        ))}
+      </dl>
+    </DetailSection>
+
+    <DetailSection heading="ประวัติการเปลี่ยนค่าเช่า">
+      {
+        history.length === 0 ? (
+          <p class:list={[PROSE, 'mb-0 text-console-ink-soft']}>ยังไม่เคยเปลี่ยน — ใช้ค่าเช่าตามสัญญามาตลอด</p>
+        ) : (
+          <ul class="m-0 list-none space-y-4 p-0">
+            {history.map((change) => {
+              const blocker = rentChangeCancelBlocker(change, bills);
+              return (
+                <li class="border-l-[3px] border-console-line pl-3">
+                  <p class:list={[PROSE, 'mb-1 flex flex-wrap items-baseline gap-x-3']}>
+                    <span class="font-figure font-semibold">{formatBaht(change.rentRate)} บาท/เดือน</span>
+                    {change.effectiveCycle > currentCycle.id ? <Chip tone="ink">นัดไว้</Chip> : null}
+                  </p>
+                  <p class="mb-1 text-[15px] leading-[1.7] text-console-ink-soft">ตั้งแต่{rentChangeCycleIdLabel(change.effectiveCycle)}</p>
+                  {change.note && <p class="mb-1 text-[15px] leading-[1.7] text-console-ink">{change.note}</p>}
+                  {!lease.archived && (
+                    blocker ? (
+                      <p class="mb-0 text-sm leading-[1.7] text-console-ink-faint">{blocker}</p>
+                    ) : (
+                      <form method="POST" data-cancel-rent data-rate={formatBaht(change.rentRate)} class="m-0">
+                        <input type="hidden" name="action" value="cancel" />
+                        <input type="hidden" name="changeId" value={change.id} />
+                        <button type="submit" class:list={['inline-flex min-h-9 items-center text-sm font-medium text-console-crit underline-offset-2 hover:underline', FOCUS]}>
+                          ยกเลิกรายการนี้
+                        </button>
+                      </form>
+                    )
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )
+      }
+    </DetailSection>
+
+    <DetailSection heading="เปลี่ยนค่าเช่า">
+      <ErrorSummary message={error} />
+      {
+        lease.archived ? (
+          <Notice tone="mute" flush>สัญญานี้ถูกยกเลิกไปแล้ว</Notice>
+        ) : cycles.length === 0 ? (
+          <Notice tone="mute" flush>สัญญานี้สิ้นสุดก่อนรอบบิลถัดไป — ไม่มีรอบให้เปลี่ยนค่าเช่าแล้ว</Notice>
+        ) : (
+          <form method="POST" data-rent-change data-room={roomLabel} novalidate>
+            <input type="hidden" name="action" value="add" />
+            <p class:list={[PROSE, 'mb-5']}>ค่าเช่าใหม่จะใช้ตั้งแต่บิลที่เลือกเป็นต้นไป สัญญาเดิมยังเดินต่อ ไม่ต้องทำสัญญาใหม่</p>
+            <div class="grid gap-5 sm:grid-cols-2 [&>*]:min-w-0">
+              <FormField
+                name="effectiveCycle"
+                label="เริ่มใช้ตั้งแต่"
+                required
+                error={fieldErrors.effectiveCycle}
+                hint="รอบที่ออกบิลไปแล้วเลือกไม่ได้ — ถ้าต้องการ ให้ยกเลิกบิลรอบนั้นก่อน"
+              >
+                <select id="effectiveCycle" name="effectiveCycle" class:list={[INPUT, fieldErrors.effectiveCycle && INPUT_ERROR]}>
+                  {cycles.map((cycle) => (
+                    <option value={cycle.id} selected={cycle.id === values.effectiveCycle}>{rentChangeCycleLabel(cycle)}</option>
+                  ))}
+                </select>
+              </FormField>
+              <FormField
+                name="rentRate"
+                label="ค่าเช่าใหม่ (บาท/เดือน)"
+                value={values.rentRate}
+                inputmode="numeric"
+                required
+                span="half"
+                error={fieldErrors.rentRate}
+                hint={`บิลรอบนี้ ${formatBaht(currentRate)} บาท`}
+              />
+              <FormField
+                name="note"
+                label="หมายเหตุ"
+                value={values.note}
+                span="half"
+                hint="เช่น ขึ้นค่าเช่าประจำปี, ลดให้ช่วงซ่อม"
+                maxlength={200}
+              />
+            </div>
+            <div class={ACTIONS}>
+              <Button type="submit" size="lg">บันทึกค่าเช่าใหม่</Button>
+              <Button href={roomHref} variant="secondary" size="lg">ไม่เปลี่ยน</Button>
+            </div>
+          </form>
+        )
+      }
+    </DetailSection>
+  </DetailSheet>
+</ConsoleFrame>
+
+<script>
+  import { guardForm } from '@/lib/console/confirm-dialog';
+
+  const form = document.querySelector<HTMLFormElement>('form[data-rent-change]');
+  if (form) {
+    guardForm(form, () => {
+      const select = form.querySelector<HTMLSelectElement>('select[name="effectiveCycle"]');
+      const rate = form.querySelector<HTMLInputElement>('input[name="rentRate"]')?.value.trim() ?? '';
+      return {
+        title: `เปลี่ยนค่าเช่าห้อง ${form.dataset.room ?? ''}?`,
+        message: 'บิลตั้งแต่รอบที่เลือกจะคิดค่าเช่าอัตราใหม่',
+        rows: [
+          { label: 'ค่าเช่าใหม่', value: `${rate} บาท/เดือน` },
+          { label: 'เริ่ม', value: select?.selectedOptions[0]?.textContent?.trim() ?? '' },
+        ],
+        confirmLabel: 'ยืนยัน เปลี่ยนค่าเช่า',
+      };
+    });
+  }
+
+  for (const cancel of document.querySelectorAll<HTMLFormElement>('form[data-cancel-rent]')) {
+    guardForm(cancel, () => ({
+      title: 'ยกเลิกการเปลี่ยนค่าเช่านี้?',
+      message: `รายการ ${cancel.dataset.rate ?? ''} บาท/เดือน จะถูกยกเลิก บิลที่ยังไม่ออกจะกลับไปใช้อัตราก่อนหน้า`,
+      rows: [],
+      confirmLabel: 'ยืนยัน ยกเลิกรายการ',
+    }));
+  }
+</script>

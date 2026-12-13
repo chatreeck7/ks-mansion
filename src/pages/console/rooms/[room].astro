@@ -22,6 +22,7 @@ import {
   getLeaseRepository,
   getMeterReadingRepository,
   getPaymentRepository,
+  getRentChangeRepository,
   getRoomRepository,
   getTenantRepository,
 } from '@/lib/repositories';
@@ -50,12 +51,13 @@ if (!room) {
   return new Response(null, { status: 404, statusText: 'Not Found' });
 }
 
-const [leases, tenants, readings, bills, payments] = await Promise.all([
+const [leases, tenants, readings, bills, payments, rentChanges] = await Promise.all([
   getLeaseRepository(env).listLeasesForRoom(room.id),
   getTenantRepository(env).listTenants(),
   getMeterReadingRepository(env).listReadings(),
   getBillRepository(env).listBills(),
   getPaymentRepository(env).listPayments(),
+  getRentChangeRepository(env).listRentChanges(),
 ]);
 const tenantById = new Map(tenants.map((t) => [t.id, t]));
 const tenantNameById = new Map(tenants.map((t) => [t.id, displayName(t)]));
@@ -220,6 +222,7 @@ const voided = Astro.url.searchParams.has('voided');
           counterpartLabel="ผู้เช่า"
           counterpartFor={(l) => tenantNameById.get(l.tenantId) ?? l.tenantId}
           emptyMessage="ยังไม่มีสัญญาเช่าสำหรับห้องนี้"
+          rentChanges={rentChanges}
         />
       </Card>
       <Card>

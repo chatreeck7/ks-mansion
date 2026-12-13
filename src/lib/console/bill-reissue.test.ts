@@ -30,7 +30,7 @@ const wrong = makeBill({
 
 describe('reissuePlan', () => {
   it('works the room again from the corrected reading', () => {
-    const plan = reissuePlan({ bill: wrong, rooms, leases, readings, existing: [wrong], now: COLLECTING });
+    const plan = reissuePlan({ bill: wrong, rooms, leases, readings, existing: [wrong], rentChanges: [], now: COLLECTING });
     expect(plan.problem).toBeNull();
     expect(plan.changed).toBe(true);
     expect(plan.draft).toMatchObject({
@@ -44,20 +44,20 @@ describe('reissuePlan', () => {
 
   it('says nothing changed when the figures still match', () => {
     const same = { ...wrong, electricityCurrent: 10560, electricityAmount: 805 };
-    const plan = reissuePlan({ bill: same, rooms, leases, readings, existing: [same], now: COLLECTING });
+    const plan = reissuePlan({ bill: same, rooms, leases, readings, existing: [same], rentChanges: [], now: COLLECTING });
     expect(plan.problem).toBeNull();
     expect(plan.changed).toBe(false);
   });
 
   it('refuses once another bill stands for the room and cycle', () => {
     const replacement = { ...wrong, id: 'b-031' };
-    const plan = reissuePlan({ bill: { ...wrong, archived: true }, rooms, leases, readings, existing: [replacement], now: COLLECTING });
+    const plan = reissuePlan({ bill: { ...wrong, archived: true }, rooms, leases, readings, existing: [replacement], rentChanges: [], now: COLLECTING });
     expect(plan.draft).toBeNull();
     expect(plan.problem).toContain('b-031');
   });
 
   it('refuses a closed month', () => {
-    const plan = reissuePlan({ bill: wrong, rooms, leases, readings, existing: [wrong], now: new Date(2025, 5, 5) });
+    const plan = reissuePlan({ bill: wrong, rooms, leases, readings, existing: [wrong], rentChanges: [], now: new Date(2025, 5, 5) });
     expect(plan.draft).toBeNull();
     expect(plan.problem).toContain('ปิดไปแล้ว');
   });

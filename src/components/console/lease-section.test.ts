@@ -7,6 +7,7 @@ const BASE_PROPS = {
   counterpartLabel: 'ผู้เช่า',
   counterpartFor: () => 'สมชาย ตัวอย่าง',
   emptyMessage: 'ยังไม่มีสัญญาเช่าสำหรับห้องนี้',
+  rentChanges: [],
   now: new Date(2026, 5, 1),
 };
 
@@ -56,5 +57,17 @@ describe('LeaseSection', () => {
   it('marks the lease in force on the given day as current', async () => {
     const html = await render({ leases: [makeLease({ endDate: null })] });
     expect(html).toContain('ปัจจุบัน');
+  });
+
+  it('shows the rate for this cycle, the signed one beside it, and a scheduled change', async () => {
+    const lease = makeLease({ id: 'l-9', rentRate: 2200, endDate: null });
+    const change = (effectiveCycle: string, rentRate: number) => ({
+      id: `rc-${effectiveCycle}`, leaseId: 'l-9', effectiveCycle, rentRate, note: '', archived: false,
+    });
+    const html = await render({ leases: [lease], rentChanges: [change('2026-01', 2400), change('2026-09', 2600)] });
+    expect(html).toContain('2,400');
+    expect(html).toContain('ตามสัญญา');
+    expect(html).toContain('2,600');
+    expect(html).toContain('leases/l-9/rent');
   });
 });

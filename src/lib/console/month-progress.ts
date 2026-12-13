@@ -7,6 +7,7 @@ import { settle, type Payment } from '@/lib/models/payment';
 import type { Room } from '@/lib/models/room';
 import { MONTH_STEPS } from '@/lib/console-sections';
 import { planBillRun, type BillRun } from './bill-run';
+import type { RentChange } from '@/lib/models/rent-change';
 import type { MarkKind } from './marks';
 import { metersFrom } from './meter-round';
 import { problemGroups, type ProblemGroup } from './problems';
@@ -56,6 +57,7 @@ export interface MonthInput {
   /** Every bill on file; filtered to the cycle here. */
   bills: Bill[];
   payments: Payment[];
+  rentChanges: RentChange[];
 }
 
 export interface MonthProgress {
@@ -79,7 +81,7 @@ export interface MonthProgress {
   nav: NavProgress;
 }
 
-export function monthProgress({ cycle, today, rooms, leases, readings, bills, payments }: MonthInput): MonthProgress {
+export function monthProgress({ cycle, today, rooms, leases, readings, bills, payments, rentChanges }: MonthInput): MonthProgress {
   const live = readings.filter((r) => !r.archived);
 
   // ── 1 · meters ─────────────────────────────────────────────────────────
@@ -99,7 +101,7 @@ export function monthProgress({ cycle, today, rooms, leases, readings, bills, pa
   const beforeRound = today.getTime() < cycle.readFrom.getTime();
 
   // ── 3 · bills (before water: water's state follows from it) ───────────
-  const run = planBillRun({ cycle, rooms, leases, readings: live, existing: bills });
+  const run = planBillRun({ cycle, rooms, leases, readings: live, existing: bills, rentChanges });
   const issued = run.lines.filter((l) => l.alreadyIssued).length;
   const blocked = run.lines.filter((l) => !l.alreadyIssued && l.problems.length > 0).length;
   const ready = run.issuable.length;

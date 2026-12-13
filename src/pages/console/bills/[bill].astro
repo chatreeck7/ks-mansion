@@ -15,6 +15,7 @@ import {
   getPaymentRepository,
   getRoomRepository,
   getSettingsRepository,
+  getRentChangeRepository
 } from '@/lib/repositories';
 
 /**
@@ -75,13 +76,14 @@ const received = payments.filter((payment) => !payment.archived);
 const now = new Date();
 
 async function plan(current: typeof bill) {
-  const [rooms, leases, readings, existing] = await Promise.all([
+  const [rooms, leases, readings, existing, rentChanges] = await Promise.all([
     getRoomRepository(env).listRooms(),
     getLeaseRepository(env).listLeases(),
     getMeterReadingRepository(env).listReadings(),
     bills.listBills(),
+    getRentChangeRepository(env).listRentChanges(),
   ]);
-  return reissuePlan({ bill: current!, rooms, leases, readings, existing, now });
+  return reissuePlan({ bill: current!, rooms, leases, readings, existing, rentChanges, now });
 }
 
 let actionError: string | null = null;

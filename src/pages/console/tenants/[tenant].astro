@@ -7,7 +7,7 @@ import DetailSection from '@/components/console/DetailSection.astro';
 import LeaseSection from '@/components/console/LeaseSection.astro';
 import { displayName, formatAddress, formatGrade, maskIdCard } from '@/lib/models/tenant';
 import { consolePath } from '@/lib/console/paths';
-import { getLeaseRepository, getRoomRepository, getTenantRepository } from '@/lib/repositories';
+import { getLeaseRepository, getRentChangeRepository, getRoomRepository, getTenantRepository } from '@/lib/repositories';
 
 const env = Astro.locals.runtime?.env;
 const tenant = await getTenantRepository(env).getTenant(Astro.params.tenant!);
@@ -19,6 +19,7 @@ if (!tenant) {
 const leases = await getLeaseRepository(env).listLeasesForTenant(tenant.id);
 const rooms = leases.length > 0 ? await getRoomRepository(env).listRooms() : [];
 const roomLabelById = new Map(rooms.map((r) => [r.id, r.label]));
+const rentChanges = leases.length > 0 ? await getRentChangeRepository(env).listRentChanges() : [];
 ---
 
 <ConsoleFrame title={`ผู้เช่า ${tenant.fullName}`} activeSection="tenants" width="reading">
@@ -63,6 +64,7 @@ const roomLabelById = new Map(rooms.map((r) => [r.id, r.label]));
       counterpartLabel="ห้อง"
       counterpartFor={(lease) => roomLabelById.get(lease.roomId) ?? lease.roomId}
       emptyMessage="ยังไม่มีสัญญาเช่าสำหรับผู้เช่ารายนี้"
+      rentChanges={rentChanges}
     />
   </DetailSheet>
 </ConsoleFrame>

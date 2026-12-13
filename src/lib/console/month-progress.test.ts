@@ -31,6 +31,7 @@ function progress(overrides: Partial<Parameters<typeof monthProgress>[0]> = {}) 
     readings: READINGS,
     bills: [],
     payments: [],
+    rentChanges: [],
     ...overrides,
   });
 }

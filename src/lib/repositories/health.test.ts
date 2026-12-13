@@ -133,6 +133,7 @@ describe('checkDatastoreHealth', () => {
       'meter_readings',
       'bills',
       'payments',
+      'rent_changes',
       'settings',
       'document_templates',
       'equipment',

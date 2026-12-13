@@ -15,6 +15,8 @@ import { createSheetsLeaseRepository } from './sheets/sheets-lease-repository';
 import { createSheetsMeterReadingRepository } from './sheets/sheets-meter-reading-repository';
 import { createSheetsBillRepository } from './sheets/sheets-bill-repository';
 import { createSheetsPaymentRepository } from './sheets/sheets-payment-repository';
+import { createSheetsRentChangeRepository } from './sheets/sheets-rent-change-repository';
+import type { RentChangeRepository } from './rent-change-repository';
 import { createSheetsSettingsRepository } from './sheets/sheets-settings-repository';
 import { createSheetsDocumentTemplateRepository } from './sheets/sheets-document-template-repository';
 import { createSheetsMaintenanceRepository } from './sheets/sheets-maintenance-repository';
@@ -131,6 +133,10 @@ export function getBillRepository(env?: Record<string, unknown>): BillRepository
 
 export function getPaymentRepository(env?: Record<string, unknown>): PaymentRepository {
   return createSheetsPaymentRepository(sheetsClientFrom(env));
+}
+
+export function getRentChangeRepository(env?: Record<string, unknown>): RentChangeRepository {
+  return createSheetsRentChangeRepository(sheetsClientFrom(env));
 }
 
 export function getSettingsRepository(env?: Record<string, unknown>): SettingsRepository {
