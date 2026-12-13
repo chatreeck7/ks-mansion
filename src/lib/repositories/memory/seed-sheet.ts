@@ -176,6 +176,7 @@ const LEASES_HEADER = [
   'end_reason', 'previous_lease_id', 'archived',
   'move_in_due', 'move_in_paid', 'move_out_due', 'move_out_paid',
   'co_tenant_name', 'booking_fee', 'billing_start_date', 'prorate_per_day', 'start_meter',
+  'earlier_signed_dates',
 ];
 
 /**
@@ -190,6 +191,17 @@ const LEASES_HEADER = [
  * Rents match the corrected per-room rates above — rent alone, never a
  * month's total.
  */
+/**
+ * Where a filler tenancy cannot start on the usual day because a
+ * hand-written one above still holds the room. 102 is t-002's until they
+ * move to 105 on 28 ก.พ. 2569; the next tenant takes it over that day (a
+ * same-day handover). Without this the seed held two running leases on 102
+ * — exactly what the health page's สัญญาที่ทับกัน check exists to catch.
+ */
+const FILLER_START: Record<string, string> = {
+  '102': thaiDate(2026, 2, 28),
+};
+
 const LEASE_ROWS: (string | number)[][] = [
   ['l-001', '101', 't-001',
    thaiDate(2025, 1, 1), '', thaiDate(2024, 12, 28),
@@ -219,7 +231,7 @@ const LEASE_ROWS: (string | number)[][] = [
   // one and two, which is what the real sheet's ค่าน้ำ column only ever shows.
   ...UNTENANTED.map((room, i) => [
     `l-${String(i + 6).padStart(3, '0')}`, room, `t-${String(i + 5).padStart(3, '0')}`,
-    thaiDate(2025, 2, 1), '', thaiDate(2025, 1, 20),
+    FILLER_START[room] ?? thaiDate(2025, 2, 1), '', thaiDate(2025, 1, 20),
     RENT_RATE[room] ?? 2500, 5000, RENT_RATE[room] ?? 2500, (i % 2) + 1,
     '', '', '', '', '', '', '',
   ]),
@@ -352,6 +364,19 @@ const BILL_ROWS: (string | number)[][] = [
 
 const PAYMENTS_HEADER = ['id', 'bill_id', 'paid_on', 'amount', 'method', 'note', 'archived'];
 
+// --------------------------------------------------------- rent_changes
+
+const RENT_CHANGES_HEADER = ['id', 'lease_id', 'effective_cycle', 'rent_rate', 'note', 'archived'];
+
+/**
+ * One raise, so the rent history shows something locally: 101 (l-001,
+ * signed at 2,200) goes to 2,400 from the cycle issued 26 ก.ค. 2568.
+ * Bills seeded before that cycle keep 2,200 — the point of the tab.
+ */
+const RENT_CHANGE_ROWS: (string | number)[][] = [
+  ['rc-001', 'l-001', '2025-07', 2400, 'ขึ้นค่าเช่าตามที่แจ้งล่วงหน้า', ''],
+];
+
 /**
  * Money received against those bills, shaped to show every state a bill can
  * be in — because a screen that only ever sees "paid" locally is a screen
@@ -444,6 +469,7 @@ export function createSeedSheets(): InMemorySheets {
     meter_readings: [METER_READINGS_HEADER, ...METER_READING_ROWS],
     bills: [BILLS_HEADER, ...BILL_ROWS],
     payments: [PAYMENTS_HEADER, ...PAYMENT_ROWS],
+    rent_changes: [RENT_CHANGES_HEADER, ...RENT_CHANGE_ROWS],
     settings: [SETTINGS_HEADER, ...SETTING_ROWS],
     document_templates: [DOCUMENT_TEMPLATES_HEADER, ...DOCUMENT_TEMPLATE_ROWS],
     equipment: [EQUIPMENT_HEADER, ...EQUIPMENT_ROWS],

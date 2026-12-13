@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { tenantDraftFromForm } from './tenant-form';
+import { leaseTenantFromForm, tenantDraftFromForm } from './tenant-form';
+import { makeTenant } from '@/lib/test-support/fixtures';
 
 function formOf(fields: Record<string, string>): FormData {
   const form = new FormData();
@@ -107,5 +108,48 @@ describe('tenantDraftFromForm', () => {
     expect(tenantDraftFromForm(formOf({ idCardLast4: '1234567890123' })).idCardLast4).toBe(
       '1234567890123',
     );
+  });
+});
+
+describe('leaseTenantFromForm', () => {
+  const onFile = [makeTenant({ id: 't-1', fullName: 'สมชาย ใจดี' })];
+
+  it('takes the picked tenant when not adding a new one', () => {
+    expect(leaseTenantFromForm(formOf({ tenantMode: 'existing', tenantId: 't-1' }), onFile)).toEqual({
+      mode: 'existing',
+      tenantId: 't-1',
+    });
+  });
+
+  it('asks for a pick when none was made', () => {
+    expect(leaseTenantFromForm(formOf({ tenantMode: 'existing', tenantId: '' }), onFile)).toHaveProperty('error');
+  });
+
+  it('builds a draft from the new-tenant fields', () => {
+    const choice = leaseTenantFromForm(
+      formOf({
+        tenantMode: 'new',
+        tenantId: 't-1', // ignored: the person chose ผู้เช่าใหม่
+        'newTenant.fullName': ' มานี มีนา ',
+        'newTenant.nickname': 'นี',
+        'newTenant.phone': '081',
+        'newTenant.occupation': 'ราชภัฏ',
+        'newTenant.idCardLast4': '5678',
+      }),
+      onFile,
+    );
+    expect(choice).toMatchObject({
+      mode: 'new',
+      draft: { fullName: 'มานี มีนา', nickname: 'นี', phone: '081', occupation: 'ราชภัฏ', idCardLast4: '5678', evaluationGrade: null },
+    });
+  });
+
+  it('needs a name for a new tenant', () => {
+    expect(leaseTenantFromForm(formOf({ tenantMode: 'new' }), onFile)).toHaveProperty('error');
+  });
+
+  it('refuses a new tenant whose name is already on file', () => {
+    const choice = leaseTenantFromForm(formOf({ tenantMode: 'new', 'newTenant.fullName': 'สมชาย  ใจดี' }), onFile);
+    expect(choice).toHaveProperty('error');
   });
 });

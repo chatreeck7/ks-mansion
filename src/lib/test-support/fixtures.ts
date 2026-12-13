@@ -75,6 +75,7 @@ export function makeLease(overrides: Partial<Lease> = {}): Lease {
     billingStartDate: null,
     proratePerDay: null,
     startMeter: null,
+    earlierSignedDates: [],
     archived: false,
     ...overrides,
   };

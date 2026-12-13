@@ -4,10 +4,12 @@ import ContractDocument from '@/components/console/ContractDocument.astro';
 import PrintShell from '@/components/console/PrintShell.astro';
 import { consolePath } from '@/lib/console/paths';
 import { contractFor } from '@/lib/documents/contract';
+import { contractRentRate } from '@/lib/console/lease-renewal';
 import {
   getDocumentTemplateRepository,
   getLeaseRepository,
   getMeterReadingRepository,
+  getRentChangeRepository,
   getRoomRepository,
   getSettingsRepository,
   getTenantRepository,
@@ -32,18 +34,22 @@ if (!lease) {
   return new Response(null, { status: 404, statusText: 'Not Found' });
 }
 
-const [tenant, room, settings, blocks, readings] = await Promise.all([
+const [tenant, room, settings, blocks, readings, rentChanges] = await Promise.all([
   getTenantRepository(env).getTenant(lease.tenantId),
   getRoomRepository(env).getRoom(lease.roomId),
   getSettingsRepository(env).resolveSettings(),
   getDocumentTemplateRepository(env).listBlocks('contract'),
   getMeterReadingRepository(env).listReadingsForRoom(lease.roomId),
+  getRentChangeRepository(env).listRentChanges(),
 ]);
 if (!tenant || !room) {
   return new Response(null, { status: 404, statusText: 'Not Found' });
 }
 
-const contract = contractFor({ lease, tenant, room, settings, blocks, readings });
+// The rent the tenant signed for at the last signing — after a renewal
+// with a new rent, that is the new rate (see `contractRentRate`).
+const signedRent = { ...lease, rentRate: contractRentRate(lease, rentChanges) };
+const contract = contractFor({ lease: signedRent, tenant, room, settings, blocks, readings });
 const LINK =
   'inline-flex min-h-11 items-center text-base font-medium text-console-ink-soft no-underline hover:text-console-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-console-ink';
 ---

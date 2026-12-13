@@ -8,6 +8,7 @@ import {
 } from '@/lib/models/billing-cycle';
 import { rentForCycle } from '@/lib/models/move-in';
 import { activeLeaseFor, type Lease } from '@/lib/models/lease';
+import { leaseAtCycle, type RentChange } from '@/lib/models/rent-change';
 import { type MeterReading } from '@/lib/models/meter-reading';
 import { chargesRent, inWalkingOrder, type Room } from '@/lib/models/room';
 import { waterRows, type WaterRow } from './water-ledger';
@@ -106,6 +107,12 @@ export interface BillRunInput {
   readings: MeterReading[];
   /** Bills already on the sheet — any cycle; this filters to the one it needs. */
   existing: Bill[];
+  /**
+   * Every rent change on file (เปลี่ยนค่าเช่า). Required, not optional: a
+   * caller that forgot it would bill the rate signed years ago without a
+   * word, which is the one mistake this record exists to stop.
+   */
+  rentChanges: RentChange[];
 }
 
 /**
@@ -192,6 +199,7 @@ export function planBillRun({
   leases,
   readings,
   existing,
+  rentChanges,
 }: BillRunInput): BillRun {
   const water = new Map(
     waterRows(rooms, leases, readings, cycle.issueDate).map((row) => [row.roomId, row]),
@@ -227,7 +235,10 @@ export function planBillRun({
     let rentBasis: string | null = null;
     // Move-in terms come from the lease (7 พ.ย. 2569): billing start,
     // ค่าเช่าล่วงหน้า and the agreed part-month rate — see `rentForCycle`.
-    const terms = lease ? rentForCycle(lease, cycle) : null;
+    // At this cycle's rate: a rent change (เปลี่ยนค่าเช่า) from its effective
+    // cycle on, the rate signed before it.
+    const billed = lease ? leaseAtCycle(lease, rentChanges, cycle) : null;
+    const terms = billed ? rentForCycle(billed, cycle) : null;
     const futureLease = !lease
       ? leases
           .filter((l) => l.roomId === room.id && !l.archived && l.startDate > cycle.issueDate)
@@ -239,6 +250,10 @@ export function planBillRun({
         // at now; the lease's is what this tenant agreed to.
         rentAmount = terms.rentAmount;
         rentBasis = terms.basis;
+        if (billed && lease && billed.rentRate !== lease.rentRate && terms.billing) {
+          const changed = `อัตราใหม่ ${formatBaht(billed.rentRate)} (เดิม ${formatBaht(lease.rentRate)})`;
+          rentBasis = rentBasis ? `${changed} · ${rentBasis}` : changed;
+        }
       } else if (futureLease) {
         // A signed tenancy that starts after this bill goes out (ห้องจอง):
         // nothing is owed this cycle, and the room is not missing a lease.

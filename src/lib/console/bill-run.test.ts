@@ -45,6 +45,7 @@ function run(overrides: Partial<Parameters<typeof planBillRun>[0]> = {}) {
     leases: LEASES,
     readings: READINGS,
     existing: [],
+    rentChanges: [],
     ...overrides,
   });
 }
@@ -339,7 +340,7 @@ describe('tenancies that begin around the bill (move-in terms on the lease, 7 �
     makeMeterReading({ id: 'm-202', roomId: '202', previousReading: 13357, currentReading: 13357, ratePerUnit: 7, readDate: new Date(2026, 9, 27) }),
   ];
   const plan = (cycle: typeof OCT, leases: Parameters<typeof planBillRun>[0]['leases'], extraReadings = readings) =>
-    planBillRun({ cycle, rooms, leases, readings: extraReadings, existing: [] });
+    planBillRun({ cycle, rooms, leases, readings: extraReadings, existing: [], rentChanges: [] });
 
   it('bills nothing before the agreed billing start, and says when it starts', () => {
     const line = plan(OCT, [lease206({ billingStartDate: new Date(2026, 10, 1) }), lease202]).lines.find((l) => l.roomId === '206')!;
@@ -406,5 +407,33 @@ describe('billRunSections', () => {
     expect(sections.todo.map((l: { roomId: string }) => l.roomId)).toEqual(['102', '104']);
     expect(sections.nothingDue.map((l: { roomId: string }) => l.roomId)).toEqual(['103']);
     expect(sections.issued.map((l: { roomId: string }) => l.roomId)).toEqual(['101']);
+  });
+});
+
+describe('a rent change on a running lease (เปลี่ยนค่าเช่า)', () => {
+  const change = (effectiveCycle: string, rentRate: number) => ({
+    id: `rc-${effectiveCycle}`, leaseId: 'l-101', effectiveCycle, rentRate, note: '', archived: false,
+  });
+
+  it('bills the new rate from its effective cycle, and says so', () => {
+    const line = run({ rentChanges: [change('2025-03', 2500)] }).lines.find((l) => l.roomId === '101')!;
+    expect(line.rentAmount).toBe(2500);
+    expect(line.leaseId).toBe('l-101');
+    expect(line.rentBasis).toContain('2,500');
+    expect(line.rentBasis).toContain('2,200');
+  });
+
+  it('keeps the signed rate for a change that has not come yet', () => {
+    const line = run({ rentChanges: [change('2025-04', 2500)] }).lines.find((l) => l.roomId === '101')!;
+    expect(line.rentAmount).toBe(2200);
+    expect(line.rentBasis).toBeNull();
+  });
+
+  it('ignores a cancelled change and another lease’s change', () => {
+    const lines = run({
+      rentChanges: [{ ...change('2025-01', 9999), archived: true }, { ...change('2025-01', 8888), leaseId: 'l-102' }],
+    }).lines;
+    expect(lines.find((l) => l.roomId === '101')!.rentAmount).toBe(2200);
+    expect(lines.find((l) => l.roomId === '102')!.rentAmount).toBe(8888);
   });
 });

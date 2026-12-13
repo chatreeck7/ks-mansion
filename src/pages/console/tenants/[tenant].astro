@@ -7,7 +7,7 @@ import DetailSection from '@/components/console/DetailSection.astro';
 import LeaseSection from '@/components/console/LeaseSection.astro';
 import { displayName, formatAddress, formatGrade, maskIdCard } from '@/lib/models/tenant';
 import { consolePath } from '@/lib/console/paths';
-import { getLeaseRepository, getRoomRepository, getTenantRepository } from '@/lib/repositories';
+import { getLeaseRepository, getRentChangeRepository, getRoomRepository, getTenantRepository } from '@/lib/repositories';
 
 const env = Astro.locals.runtime?.env;
 const tenant = await getTenantRepository(env).getTenant(Astro.params.tenant!);
@@ -19,10 +19,14 @@ if (!tenant) {
 const leases = await getLeaseRepository(env).listLeasesForTenant(tenant.id);
 const rooms = leases.length > 0 ? await getRoomRepository(env).listRooms() : [];
 const roomLabelById = new Map(rooms.map((r) => [r.id, r.label]));
+const rentChanges = leases.length > 0 ? await getRentChangeRepository(env).listRentChanges() : [];
 ---
 
 <ConsoleFrame title={`ผู้เช่า ${tenant.fullName}`} activeSection="tenants" width="reading">
   <a href={consolePath('console/tenants')} class="inline-flex min-h-11 items-center text-base font-medium text-console-ink-soft no-underline hover:text-console-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-console-ink mb-3">← กลับไปรายชื่อผู้เช่า</a>
+  <div class="mb-3 flex justify-end">
+    <Button href={consolePath(`console/tenants/${tenant.id}/edit`)}>แก้ไขข้อมูลผู้เช่า</Button>
+  </div>
   <DetailSheet title={displayName(tenant)} meta="ข้อมูลผู้เช่า">
     <DetailSection heading="ข้อมูลติดต่อ">
       <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[15px]">
@@ -60,9 +64,7 @@ const roomLabelById = new Map(rooms.map((r) => [r.id, r.label]));
       counterpartLabel="ห้อง"
       counterpartFor={(lease) => roomLabelById.get(lease.roomId) ?? lease.roomId}
       emptyMessage="ยังไม่มีสัญญาเช่าสำหรับผู้เช่ารายนี้"
+      rentChanges={rentChanges}
     />
   </DetailSheet>
-  <p class="mt-4">
-    <Button href={consolePath(`console/tenants/${tenant.id}/edit`)} variant="secondary">แก้ไขข้อมูลผู้เช่า</Button>
-  </p>
 </ConsoleFrame>

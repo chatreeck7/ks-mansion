@@ -8,6 +8,7 @@ const HEADER = [
   'end_reason', 'previous_lease_id', 'archived',
   'move_in_due', 'move_in_paid', 'move_out_due', 'move_out_paid',
   'co_tenant_name', 'booking_fee', 'billing_start_date', 'prorate_per_day', 'start_meter',
+  'earlier_signed_dates',
 ];
 
 function client(rows: string[][]) {
@@ -60,6 +61,7 @@ describe('createSheetsLeaseRepository', () => {
       billingStartDate: null,
       proratePerDay: null,
       startMeter: null,
+      earlierSignedDates: [],
     });
   });
 
@@ -279,5 +281,93 @@ describe('createSheetsLeaseRepository', () => {
       const repo = createSheetsLeaseRepository(client([row(), noteRow]));
       expect(await repo.listLeases()).toHaveLength(1);
     });
+  });
+});
+
+describe('one tenancy per room', () => {
+  const draft = (overrides: Record<string, unknown> = {}) => ({
+    roomId: '101',
+    tenantId: 't-002',
+    startDate: new Date(2025, 5, 1),
+    endDate: null,
+    signedDate: null,
+    rentRate: 2200,
+    deposit: 0,
+    advanceRent: 0,
+    occupantCount: 1,
+    endReason: null,
+    previousLeaseId: null,
+    moveInDue: null,
+    moveInPaid: null,
+    moveOutDue: null,
+    moveOutPaid: null,
+    coTenantName: null,
+    bookingFee: null,
+    billingStartDate: null,
+    proratePerDay: null,
+    startMeter: null,
+    earlierSignedDates: [],
+    ...overrides,
+  });
+
+  it('refuses a new lease over a running one', async () => {
+    const repo = createSheetsLeaseRepository(client([row()]));
+    await expect(repo.createLease(draft())).rejects.toThrow('มีสัญญา');
+    expect(await repo.listLeases()).toHaveLength(1);
+  });
+
+  it('allows one starting on the day the old one ended', async () => {
+    const repo = createSheetsLeaseRepository(client([row({ end_date: '31 พ.ค. 2568' })]));
+    await repo.createLease(draft({ startDate: new Date(2025, 4, 31) }));
+    expect(await repo.listLeases()).toHaveLength(2);
+  });
+
+  it('refuses reopening an ended lease over the one that followed it', async () => {
+    const repo = createSheetsLeaseRepository(
+      client([row({ end_date: '31 พ.ค. 2568' }), row({ id: 'l-002', tenant_id: 't-002', start_date: '1 มิ.ย. 2568' })]),
+    );
+    await expect(repo.updateLease('l-001', { endDate: null })).rejects.toThrow('มีสัญญา');
+  });
+
+  it('still lets an existing overlap be fixed', async () => {
+    const repo = createSheetsLeaseRepository(
+      client([row(), row({ id: 'l-002', tenant_id: 't-002', start_date: '1 มิ.ย. 2568' })]),
+    );
+    const ended = await repo.updateLease('l-001', { endDate: new Date(2025, 5, 1) });
+    expect(ended.endDate).toEqual(new Date(2025, 5, 1));
+  });
+});
+
+describe('earlier_signed_dates (ต่อสัญญา)', () => {
+  it('reads the earlier signings, oldest first', async () => {
+    const [lease] = await createSheetsLeaseRepository(
+      client([row({ signed_date: '13 ธ.ค. 2569', earlier_signed_dates: '28 ธ.ค. 2567, 10 ธ.ค. 2568' })]),
+    ).listLeases();
+    expect(lease!.earlierSignedDates).toEqual([new Date(2024, 11, 28), new Date(2025, 11, 10)]);
+  });
+
+  it('reads blank as never renewed', async () => {
+    const [lease] = await createSheetsLeaseRepository(client([row()])).listLeases();
+    expect(lease!.earlierSignedDates).toEqual([]);
+  });
+
+  it.each([
+    ['out of order', '10 ธ.ค. 2568, 28 ธ.ค. 2567'],
+    ['not before signed_date', '13 ธ.ค. 2569'],
+    ['not a Thai date', '2024-12-28'],
+  ])('refuses a list %s', async (_, value) => {
+    await expect(
+      createSheetsLeaseRepository(client([row({ signed_date: '13 ธ.ค. 2569', earlier_signed_dates: value })])).listLeases(),
+    ).rejects.toThrow(/earlier_signed_dates/);
+  });
+
+  it('writes the list back as Thai dates and reads it unchanged', async () => {
+    const repo = createSheetsLeaseRepository(client([row()]));
+    const renewed = await repo.updateLease('l-001', {
+      signedDate: new Date(2026, 11, 13),
+      earlierSignedDates: [new Date(2024, 11, 28)],
+    });
+    expect(renewed.earlierSignedDates).toEqual([new Date(2024, 11, 28)]);
+    expect((await repo.getLease('l-001'))!.signedDate).toEqual(new Date(2026, 11, 13));
   });
 });

@@ -47,6 +47,34 @@ line-height of at least 1.4, because lower values clip tone marks.
 6. **Filters highlight; they never hide** (building view).
 7. Missing ("?", nobody recorded it) and absent ("—", recorded as none) must never look alike.
 
+## Spacing and Thai text (owner, 13 ธ.ค. 2569: "design มันอัดๆ กันหน่อย")
+
+The pages are read by people at a desk or in a stairwell, often older family members, and in Thai.
+Crowding is the most common failure: lines nearly touching, a warning that reads as the next line
+of a paragraph, a button sitting right under the text. Each block gets its own space.
+
+1. **Thai running text uses `leading-[1.7]`** (`PROSE` in `lib/console/ui.ts`), not the 1.5 the
+   console reset gives `p`. Thai stacks vowels and tone marks above and below the line (ทิ้ง, ผู้),
+   so at 1.5 two wrapped lines of 15–16px Sarabun almost touch. Headings and single-line labels
+   can stay tighter.
+2. **One idea per block.** Use a lead sentence, then the consequences as a short list, then any
+   "if this, use that instead" note as its own `Notice`. Don't put all three in one paragraph.
+3. **Vertical rhythm, by relationship:**
+   - label to its field, or heading to its content: `mb-1`–`mb-3`;
+   - between items in a list or rows in a `dl`: `space-y-1.5`–`2` / `gap-y-1`;
+   - between blocks inside a section: `mt-5`;
+   - between sections: `DetailSection` (`py-5`).
+4. **The decision is its own step.** Buttons that end a block go in `ACTIONS`: `mt-6`, a rule
+   above, `gap-3` between buttons, `size="lg"` on forms. They never sit directly under a paragraph.
+5. **Separate destructive actions from everyday ones.** A link that removes or cancels sits apart,
+   pushed to the end with `ml-auto` and in a softer tone. It always leads to its own page that
+   explains the consequence and offers the safer alternative. The danger button asks once more
+   (`guardForm`).
+6. **`Notice` keeps whitespace** (`whitespace-pre-wrap`): keep its content on one line in the
+   template, or the source's line breaks show on the page.
+7. **Check at 390px and 1280px** with real Thai copy before calling a screen done. Look for
+   wrapped lines that collide, and for anything crowding the bottom tab bar on a phone.
+
 ## Components (`src/components/console/`)
 
 | Component | Purpose |

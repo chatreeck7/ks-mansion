@@ -1,0 +1,135 @@
+---
+// src/pages/console/leases/[lease]/void.astro
+import ConsoleFrame from '@/components/console/ConsoleFrame.astro';
+import Button from '@/components/console/Button.astro';
+import DetailSection from '@/components/console/DetailSection.astro';
+import DetailSheet from '@/components/console/DetailSheet.astro';
+import ErrorSummary from '@/components/console/ErrorSummary.astro';
+import Notice from '@/components/console/Notice.astro';
+import { leaseVoidBlockers } from '@/lib/console/lease-void';
+import { consolePath } from '@/lib/console/paths';
+import { formatBaht } from '@/lib/format/thai';
+import { leaseTermLabel } from '@/lib/models/lease';
+import { displayName } from '@/lib/models/tenant';
+import { ACTIONS, FOCUS, PROSE } from '@/lib/console/ui';
+import {
+  getBillRepository,
+  getLeaseRepository,
+  getRoomRepository,
+  getTenantRepository,
+} from '@/lib/repositories';
+
+/**
+ * ยกเลิกสัญญาที่บันทึกผิด — for a lease that should never have been
+ * entered (wrong room, wrong person, a duplicate). Not for a tenant who
+ * moved out: that is บันทึกวันสิ้นสุด, which keeps the tenancy in the
+ * history and the movement register.
+ *
+ * Archives the row (soft delete): the room and the tenant then read as if
+ * it was never entered, while the row itself stays in the sheet. Refused
+ * while a bill or a room move is built on it — see `leaseVoidBlockers`.
+ * The check runs again on the POST, against fresh data, so a bill issued
+ * while this page sat open still stops it.
+ */
+
+const env = Astro.locals.runtime?.env;
+const leases = getLeaseRepository(env);
+const lease = await leases.getLease(Astro.params.lease!);
+if (!lease) {
+  return new Response(null, { status: 404, statusText: 'Not Found' });
+}
+
+const [room, tenant, bills, allLeases] = await Promise.all([
+  getRoomRepository(env).getRoom(lease.roomId),
+  getTenantRepository(env).getTenant(lease.tenantId),
+  getBillRepository(env).listBills(),
+  leases.listLeases(),
+]);
+
+const roomLabel = room?.label ?? lease.roomId;
+const roomHref = consolePath(`console/rooms/${lease.roomId}`);
+const blockers = leaseVoidBlockers(lease, bills, allLeases);
+let error: string | null = null;
+
+if (Astro.request.method === 'POST' && !lease.archived) {
+  if (blockers.length > 0) {
+    error = 'ยังยกเลิกไม่ได้ — ดูเหตุผลด้านล่าง';
+  } else {
+    try {
+      await leases.archiveLease(lease.id);
+      return Astro.redirect(`${roomHref}?voided=${encodeURIComponent(lease.id)}`, 303);
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : String(cause);
+    }
+  }
+}
+---
+
+<ConsoleFrame title={`ยกเลิกสัญญา ห้อง ${roomLabel}`} activeSection="rooms" width="reading">
+  <a href={roomHref} class:list={['mb-3 inline-flex min-h-11 items-center text-base font-medium text-console-ink-soft no-underline hover:text-console-ink', FOCUS]}>← กลับไปห้อง {roomLabel}</a>
+  <DetailSheet title={`ห้อง ${roomLabel}`} meta="ยกเลิกสัญญาที่บันทึกผิด">
+    <DetailSection heading="สัญญาที่จะยกเลิก">
+      <dl class:list={[PROSE, 'm-0 grid grid-cols-[auto_1fr] gap-x-5 gap-y-1']}>
+        <dt class="text-console-ink-soft">ผู้เช่า</dt>
+        <dd>{tenant ? displayName(tenant) : lease.tenantId}</dd>
+        <dt class="text-console-ink-soft">ระยะเวลา</dt>
+        <dd>{leaseTermLabel(lease)}</dd>
+        <dt class="text-console-ink-soft">ค่าเช่า</dt>
+        <dd class="font-figure">{formatBaht(lease.rentRate)} บาท/เดือน</dd>
+        <dt class="text-console-ink-soft">ผู้พัก</dt>
+        <dd>{lease.occupantCount} คน</dd>
+      </dl>
+    </DetailSection>
+
+    <DetailSection heading={lease.archived ? 'สถานะ' : blockers.length > 0 ? 'ยกเลิกไม่ได้' : 'ก่อนยกเลิก'}>
+      <ErrorSummary message={error} />
+      {
+        lease.archived ? (
+          <Notice tone="mute" flush>สัญญานี้ถูกยกเลิกไปแล้ว</Notice>
+        ) : blockers.length > 0 ? (
+          <>
+            <ul class:list={[PROSE, 'm-0 list-disc space-y-2 pl-5']}>
+              {blockers.map((reason) => <li>{reason}</li>)}
+            </ul>
+            <div class={ACTIONS}>
+              <Button href={consolePath(`console/leases/${lease.id}/end`)} size="lg">ไปบันทึกวันสิ้นสุดแทน</Button>
+              <Button href={roomHref} variant="secondary" size="lg">กลับไปห้อง</Button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p class:list={[PROSE, 'mb-3']}>
+              ใช้เมื่อ<strong class="font-semibold">บันทึกสัญญานี้ผิด</strong> เช่น ผิดห้อง ผิดคน หรือบันทึกซ้ำ
+            </p>
+            <ul class:list={[PROSE, 'm-0 list-disc space-y-1.5 pl-5 text-console-ink-soft']}>
+              <li>สัญญาจะหายไปจากห้องและจากผู้เช่า เหมือนไม่เคยบันทึก</li>
+              <li>แถวในชีตยังเก็บไว้ (เก็บเข้าคลัง) ไม่ได้ลบทิ้ง</li>
+            </ul>
+
+            {/* One line: Notice keeps whitespace (pre-wrap), so line breaks here would show. */}
+            <Notice tone="info" flush class="mt-5 leading-[1.7]">ผู้เช่าอยู่จริงแล้วย้ายออก? อย่าใช้ปุ่มนี้ ให้<a href={consolePath(`console/leases/${lease.id}/end`)} class="mx-1 font-semibold text-console-info underline underline-offset-2">บันทึกวันสิ้นสุด</a>แทน เพื่อให้ประวัติและบัญชีคนเข้า-ออกยังครบ</Notice>
+
+            <form method="POST" data-void-lease data-room={roomLabel} class={ACTIONS}>
+              <Button type="submit" variant="danger" size="lg">ยกเลิกสัญญานี้</Button>
+              <Button href={roomHref} variant="secondary" size="lg">ไม่ยกเลิก</Button>
+            </form>
+          </>
+        )
+      }
+    </DetailSection>
+  </DetailSheet>
+</ConsoleFrame>
+
+<script>
+  import { guardForm } from '@/lib/console/confirm-dialog';
+
+  const form = document.querySelector<HTMLFormElement>('form[data-void-lease]');
+  if (form) {
+    guardForm(form, () => ({
+      title: `ยกเลิกสัญญาห้อง ${form.dataset.room ?? ''}?`,
+      message: 'สัญญาจะหายไปจากห้องและจากผู้เช่า ใช้เฉพาะกรณีบันทึกผิดเท่านั้น',
+      rows: [],
+      confirmLabel: 'ยืนยัน ยกเลิกสัญญา',
+    }));
+  }
+</script>

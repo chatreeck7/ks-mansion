@@ -1,4 +1,5 @@
 import { draftsFrom, planBillRun, type BillLine } from '@/lib/console/bill-run';
+import type { RentChange } from '@/lib/models/rent-change';
 import { billTotal, type Bill, type BillDraft } from '@/lib/models/bill';
 import { cycleFor, cycleFromId, previousCycle } from '@/lib/models/billing-cycle';
 import type { Lease } from '@/lib/models/lease';
@@ -46,6 +47,7 @@ export function reissuePlan(input: {
   readings: MeterReading[];
   /** Active bills on the sheet; the bill being replaced is left out here. */
   existing: Bill[];
+  rentChanges: RentChange[];
   now: Date;
 }): ReissuePlan {
   const { bill, now } = input;
@@ -63,7 +65,7 @@ export function reissuePlan(input: {
   const later = others.find((other) => other.roomId === bill.roomId && other.cycle > bill.cycle);
   if (later) return none(`ห้องนี้ออกบิลรอบถัดไปแล้ว (${later.id}) — ออกบิลรอบก่อนซ้ำไม่ได้`);
 
-  const run = planBillRun({ cycle, rooms: input.rooms, leases: input.leases, readings: input.readings, existing: others });
+  const run = planBillRun({ cycle, rooms: input.rooms, leases: input.leases, readings: input.readings, existing: others, rentChanges: input.rentChanges });
   const line = run.lines.find((candidate) => candidate.roomId === bill.roomId) ?? null;
   if (!line) return none('ห้องนี้ไม่มีอะไรต้องออกบิลรอบนี้แล้ว');
   if (line.problems.length > 0) return { line, draft: null, problem: line.problems[0]!, changed: false };

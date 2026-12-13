@@ -1,14 +1,17 @@
 ---
 // src/pages/console/leases/new.astro
 import ConsoleFrame from '@/components/console/ConsoleFrame.astro';
-import { INPUT } from '@/lib/console/ui';
+import { INPUT, RADIO } from '@/lib/console/ui';
 import DetailSheet from '@/components/console/DetailSheet.astro';
 import DetailSection from '@/components/console/DetailSection.astro';
 import ErrorSummary from '@/components/console/ErrorSummary.astro';
 import FormActions from '@/components/console/FormActions.astro';
 import FormField from '@/components/console/FormField.astro';
 import { formatThaiDate } from '@/lib/format/thai';
-import { displayName } from '@/lib/models/tenant';
+import { displayName, type Tenant } from '@/lib/models/tenant';
+import { isActiveOn, leaseTermLabel, overlapMessage, overlappingLeases } from '@/lib/models/lease';
+import Notice from '@/components/console/Notice.astro';
+import { leaseTenantFromForm, NEW_TENANT_PREFIX } from '@/lib/console/tenant-form';
 import { consolePath } from '@/lib/console/paths';
 import { dateToInput, leaseDraftFromForm, moveInFormValues } from '@/lib/console/lease-form';
 import { figureProblems } from '@/lib/format/figure';
@@ -82,10 +85,45 @@ const cancelHref = presetRoomId
 let error: string | null = null;
 let values: LeaseDraft | null = null;
 let preview: string | null = null;
+/**
+ * ผู้เช่าเดิม or ผู้เช่าใหม่. A new move-in is typed in here rather than
+ * saved on ผู้เช่า first — that round trip was the long way to a lease.
+ * Arriving from a tenant's page means that tenant; otherwise new is the
+ * likelier case.
+ */
+let tenantMode: 'existing' | 'new' = presetTenantId ? 'existing' : 'new';
+let submittedForm: FormData | null = null;
+let clash: (typeof leases)[number] | null = null;
+
+/**
+ * Arriving from a room that already has a running lease: say so before
+ * anything is typed, not after a whole form has been filled in.
+ */
+// The latest lease still running or yet to start: the one a new lease has
+// to follow. Not just today's — a handover already booked for next week is
+// the lease that matters.
+const presetRunning = presetRoomId
+  ? (leases
+      .filter((l) => l.roomId === presetRoomId && (l.endDate === null || isActiveOn(l, new Date()) || l.startDate > new Date()))
+      .sort((a, b) => b.startDate.getTime() - a.startDate.getTime())[0] ?? null)
+  : null;
+const presetRunningName = presetRunning
+  ? (() => {
+      const who = tenants.find((t) => t.id === presetRunning.tenantId);
+      return who ? displayName(who) : '';
+    })()
+  : '';
+const presetNotice = presetRunning
+  ? `ห้องนี้มีสัญญาอยู่${presetRunningName ? ` (${presetRunningName})` : ''} ช่วง ${leaseTermLabel(presetRunning)}\n` +
+    'สัญญาใหม่ต้องเริ่มตั้งแต่วันสิ้นสุดของสัญญานี้ — ถ้าผู้เช่าเดิมย้ายออกแล้ว ให้บันทึกวันสิ้นสุดก่อน'
+  : null;
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
+  submittedForm = form;
   values = leaseDraftFromForm(form);
+  tenantMode = form.get('tenantMode') === 'new' ? 'new' : 'existing';
+  const choice = leaseTenantFromForm(form, tenants);
   error = figureProblems(form, {
     rentRate: 'ค่าเช่า',
     deposit: 'เงินประกัน',
@@ -105,14 +143,40 @@ if (Astro.request.method === 'POST') {
     preview = Number.isNaN(values.startDate.getTime())
       ? 'ใส่วันเริ่มเช่าก่อน แล้วกดดูตัวอย่างอีกครั้ง'
       : firstBillSummary(values);
-  } else try {
-    const lease = await getLeaseRepository(env).createLease(values);
+  } else if ('error' in choice) {
+    error = choice.error;
+  } else if ((clash = overlappingLeases(leases, values)[0] ?? null)) {
+    // Said here, before a new tenant is created for a lease that the store
+    // would then refuse. The store checks again on its own.
+    const who = tenants.find((t) => t.id === clash!.tenantId);
+    error = overlapMessage(clash, who ? displayName(who) : undefined);
+  } else {
+    let created: Tenant | null = null;
+    try {
+      if (choice.mode === 'new') {
+        created = await getTenantRepository(env).createTenant(choice.draft);
+        values = { ...values, tenantId: created.id };
+      } else {
+        values = { ...values, tenantId: choice.tenantId };
+      }
+      const lease = await getLeaseRepository(env).createLease(values);
     // `astro check` reports `lease` as unused (ts 6133) — a false positive
     // of the same kind as console/index.astro's: TypeScript's analysis stops
     // at a frontmatter `return` and misses the line below.
-    return Astro.redirect(consolePath(`console/rooms/${lease.roomId}`), 303);
-  } catch (cause) {
-    error = cause instanceof Error ? cause.message : String(cause);
+      return Astro.redirect(consolePath(`console/rooms/${lease.roomId}`), 303);
+    } catch (cause) {
+      const reason = cause instanceof Error ? cause.message : String(cause);
+      if (created) {
+        // The person is on file now even though the lease is not. Show
+        // them as picked, so fixing the lease and saving again does not
+        // create them a second time.
+        tenants.push(created);
+        tenantMode = 'existing';
+        error = `บันทึกผู้เช่าใหม่ "${created.fullName}" แล้ว แต่สัญญายังไม่ผ่าน: ${reason}`;
+      } else {
+        error = reason;
+      }
+    }
   }
 }
 
@@ -134,6 +198,9 @@ const v = {
   bookingFee: values?.bookingFee ?? '',
 };
 
+const typedTenant = (field: string) =>
+  tenantMode === 'new' && submittedForm ? String(submittedForm.get(`${NEW_TENANT_PREFIX}${field}`) ?? '') : '';
+
 const CONTROL_CLASS = INPUT;
 ---
 
@@ -142,8 +209,56 @@ const CONTROL_CLASS = INPUT;
   <DetailSheet title="เพิ่มสัญญาเช่า">
     <DetailSection heading="รายละเอียดสัญญา">
       <ErrorSummary message={error} />
+      {presetNotice && !error && (
+        <Notice tone="warn">{presetNotice}</Notice>
+      )}
 
       <form method="POST" class="grid grid-cols-1 gap-4 sm:grid-cols-2" data-new-lease>
+        <fieldset class="m-0 rounded-xl border border-console-line bg-console-spine/40 p-4 sm:col-span-2" data-tenant-choice>
+          <legend class="px-1 font-hand text-[17px] font-semibold text-console-ink">
+            ผู้เช่า <span class="text-console-crit" aria-hidden="true">*</span>
+          </legend>
+          <div role="radiogroup" aria-label="ผู้เช่า" class="mb-3 flex flex-wrap gap-x-6">
+            <label class="inline-flex min-h-11 items-center gap-2 text-[15px] font-medium">
+              <input type="radio" name="tenantMode" value="new" checked={tenantMode === 'new'} class={RADIO} />
+              ผู้เช่าใหม่ (กรอกตรงนี้เลย)
+            </label>
+            <label class="inline-flex min-h-11 items-center gap-2 text-[15px] font-medium">
+              <input type="radio" name="tenantMode" value="existing" checked={tenantMode === 'existing'} class={RADIO} />
+              ผู้เช่าที่มีอยู่แล้ว
+            </label>
+          </div>
+
+          <div data-tenant-mode="new" class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <FormField name={`${NEW_TENANT_PREFIX}fullName`} label="ชื่อ-นามสกุล" value={typedTenant('fullName')}
+              hint="ตามบัตรประชาชน — ใช้พิมพ์ในสัญญา" />
+            <FormField name={`${NEW_TENANT_PREFIX}nickname`} label="ชื่อเล่น" value={typedTenant('nickname')} span="half" />
+            <FormField name={`${NEW_TENANT_PREFIX}phone`} label="โทรศัพท์" type="tel" value={typedTenant('phone')} span="half" />
+            <FormField name={`${NEW_TENANT_PREFIX}occupation`} label="อาชีพ" value={typedTenant('occupation')} span="half"
+              hint="พิมพ์ได้อิสระ เช่น ราชภัฏ/7-11" />
+            <FormField name={`${NEW_TENANT_PREFIX}idCardLast4`} label="บัตรประชาชน 4 ตัวท้าย" value={typedTenant('idCardLast4')}
+              span="half" inputmode="numeric" maxlength={4} hint="เก็บแค่ 4 ตัวท้าย ห้ามใส่เลขเต็ม" />
+            <p class="m-0 text-sm text-console-ink-soft sm:col-span-2">
+              ที่อยู่ วันเกิด และข้อมูลรถ ใส่เพิ่มทีหลังได้ที่หน้าผู้เช่า
+            </p>
+          </div>
+
+          <div data-tenant-mode="existing">
+            <FormField name="tenantId" label="เลือกผู้เช่า">
+              <select id="tenantId" name="tenantId" class={CONTROL_CLASS}>
+                <option value="">— เลือกผู้เช่า —</option>
+                {
+                  tenants.map((tenant) => (
+                    <option value={tenant.id} selected={tenant.id === v.tenantId}>
+                      {displayName(tenant)}
+                    </option>
+                  ))
+                }
+              </select>
+            </FormField>
+          </div>
+        </fieldset>
+
         <FormField name="roomId" label="ห้อง" required span="half">
           <select id="roomId" name="roomId" required class={CONTROL_CLASS}>
             <option value="">— เลือกห้อง —</option>
@@ -151,19 +266,6 @@ const CONTROL_CLASS = INPUT;
               rooms.map((room) => (
                 <option value={room.id} selected={room.id === v.roomId}>
                   {room.label}
-                </option>
-              ))
-            }
-          </select>
-        </FormField>
-
-        <FormField name="tenantId" label="ผู้เช่า" required span="half">
-          <select id="tenantId" name="tenantId" required class={CONTROL_CLASS}>
-            <option value="">— เลือกผู้เช่า —</option>
-            {
-              tenants.map((tenant) => (
-                <option value={tenant.id} selected={tenant.id === v.tenantId}>
-                  {displayName(tenant)}
                 </option>
               ))
             }
@@ -318,6 +420,28 @@ const CONTROL_CLASS = INPUT;
   // them back once before saving. ดูตัวอย่างบิลแรก saves nothing, so it does
   // not ask.
   const form = document.querySelector<HTMLFormElement>('form[data-new-lease]');
+
+  // Show only the half of ผู้เช่า that was chosen. Without script both
+  // halves show and the radio decides — the server reads only that half.
+  const choice = form?.querySelector<HTMLFieldSetElement>('[data-tenant-choice]');
+  if (choice) {
+    const sync = () => {
+      const mode = choice.querySelector<HTMLInputElement>('input[name="tenantMode"]:checked')?.value ?? 'existing';
+      for (const block of choice.querySelectorAll<HTMLElement>('[data-tenant-mode]')) {
+        const on = block.dataset.tenantMode === mode;
+        // `hidden` alone loses to the block's `grid` class.
+        block.style.display = on ? '' : 'none';
+        // The visible half is the one that must be filled in.
+        const key = block.querySelector<HTMLInputElement | HTMLSelectElement>(
+          block.dataset.tenantMode === 'new' ? 'input[name="newTenant.fullName"]' : 'select[name="tenantId"]',
+        );
+        if (key) key.required = on;
+      }
+    };
+    choice.addEventListener('change', sync);
+    sync();
+  }
+
   if (form) {
     guardForm(form, (submitter) => {
       if (submitter?.getAttribute('name') === 'intent') return null;
@@ -332,10 +456,14 @@ const CONTROL_CLASS = INPUT;
         const amount = parseFigure(value(name));
         return amount === null || Number.isNaN(amount) ? '—' : `${formatBaht(amount)} บาท`;
       };
+      const isNewTenant = () => form.querySelector<HTMLInputElement>('input[name="tenantMode"]:checked')?.value === 'new';
       const start = dateFromInput(value('startDate'));
       const rows: ConfirmRow[] = [
         { label: 'ห้อง', value: chosen('roomId') },
-        { label: 'ผู้เช่า', value: chosen('tenantId') },
+        {
+          label: 'ผู้เช่า',
+          value: isNewTenant() ? `ใหม่: ${value('newTenant.fullName') || '—'}` : chosen('tenantId'),
+        },
         { label: 'เริ่มเช่า', value: start ? formatThaiDate(start) : '—' },
         { label: 'ค่าเช่า/เดือน', value: baht('rentRate') },
         { label: 'เงินประกัน', value: baht('deposit') },

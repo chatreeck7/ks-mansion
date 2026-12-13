@@ -12,7 +12,8 @@ import { getLeaseRepository, getRoomRepository, getSettingsRepository, getTenant
 /**
  * ผลประเมินผู้เช่า (KS-15), as of a day — today unless `?date=` says
  * otherwise, so last month's sheet can be reprinted as it stood.
- * Grades are edited on each tenant's profile; this page only reads them.
+ * Grades are edited on ผู้เช่าและสัญญา → แก้ไขทั้งตาราง (or a tenant's own
+ * form); this page only reads them.
  */
 const env = Astro.locals.runtime?.env;
 const asOf = dateFromInput(Astro.url.searchParams.get('date') ?? '') ?? new Date();
@@ -28,7 +29,7 @@ const report = evaluationReportFor(rooms, leases, tenants, asOf);
 <PrintShell
   title="ผลประเมินผู้เช่า"
   building={letterheadFrom(env, settings).name}
-  hint="แก้เกรด อาชีพ และเบอร์โทรได้ที่โปรไฟล์ผู้เช่าแต่ละคน · จำนวนผู้พักมาจากสัญญาเช่า"
+  hint="แก้เกรด อาชีพ และเบอร์โทรของทุกห้องได้ในที่เดียว ที่ ผู้เช่าและสัญญา → แก้ไขทั้งตาราง · จำนวนผู้พักมาจากสัญญาเช่า"
 >
   <form slot="controls" method="GET" class="flex flex-wrap items-start gap-2">
     <label class="flex flex-col gap-1 text-[15px] font-medium text-console-ink-soft">

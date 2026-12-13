@@ -184,6 +184,7 @@ export function planSeed(dataset: SeedDataset, knownRoomIds: readonly string[]):
         startDate: date(lease.startDate, `${where}.startDate`),
         endDate: null,
         signedDate: null,
+        earlierSignedDates: [],
         rentRate: lease.rentRate,
         deposit: lease.deposit,
         advanceRent: lease.advanceRent,

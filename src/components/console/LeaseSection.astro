@@ -13,8 +13,12 @@ import {
   settlementLabel,
   type Lease,
 } from '@/lib/models/lease';
-import { formatBaht } from '@/lib/format/thai';
+import { formatBaht, formatThaiDate } from '@/lib/format/thai';
 import { consolePath } from '@/lib/console/paths';
+import { rentChangeCycleIdLabel } from '@/lib/console/rent-change-form';
+import { signingDates } from '@/lib/console/lease-renewal';
+import { cycleFor } from '@/lib/models/billing-cycle';
+import { rentChangesFor, rentRateFor, type RentChange } from '@/lib/models/rent-change';
 
 interface Props {
   leases: Lease[];
@@ -22,6 +26,11 @@ interface Props {
   counterpartLabel: string;
   counterpartFor: (lease: Lease) => string;
   emptyMessage: string;
+  /**
+   * Every rent change on file. Required: without it a raised rent would show
+   * the rate signed years ago, which is the figure most likely to be quoted.
+   */
+  rentChanges: RentChange[];
   now?: Date;
   /**
    * Where "add a lease" goes, prefilled for whichever side this is. Omitted
@@ -36,6 +45,7 @@ const {
   counterpartLabel,
   counterpartFor,
   emptyMessage,
+  rentChanges,
   now = new Date(),
   addHref,
 } = Astro.props;
@@ -43,6 +53,12 @@ const {
 const active = activeLeaseFor(leases, now);
 // Most recent first: the current tenancy is what someone opened this for.
 const history = [...leases].sort((a, b) => b.startDate.getTime() - a.startDate.getTime());
+const thisCycle = cycleFor(now);
+const rateNow = (lease: Lease) => rentRateFor(lease, rentChanges, thisCycle);
+const scheduled = (lease: Lease) =>
+  rentChangesFor(lease.id, rentChanges).filter((change) => change.effectiveCycle > thisCycle.id);
+// Rent can still change on a lease that has not ended yet.
+const running = (lease: Lease) => !lease.endDate || lease.endDate.getTime() >= now.getTime();
 ---
 
 <DetailSection heading="สัญญาเช่า">
@@ -75,7 +91,26 @@ const history = [...leases].sort((a, b) => b.startDate.getTime() - a.startDate.g
               <dt class="text-console-ink-soft">ระยะสัญญา</dt>
               <dd class="m-0">{leaseTermLabel(lease)}</dd>
               <dt class="text-console-ink-soft">ค่าเช่า</dt>
-              <dd class="m-0 font-figure">{formatBaht(lease.rentRate)} ต่อเดือน</dd>
+              <dd class="m-0">
+                <span class="font-figure">{formatBaht(rateNow(lease))}</span> ต่อเดือน
+                {rateNow(lease) !== lease.rentRate && (
+                  <span class="text-console-ink-soft"> (ตามสัญญา <span class="font-figure">{formatBaht(lease.rentRate)}</span>)</span>
+                )}
+                {scheduled(lease).map((change) => (
+                  <span class="block text-console-warn">
+                    → <span class="font-figure">{formatBaht(change.rentRate)}</span> ตั้งแต่{rentChangeCycleIdLabel(change.effectiveCycle)}
+                  </span>
+                ))}
+              </dd>
+              {lease.earlierSignedDates.length > 0 && (
+                <Fragment>
+                  <dt class="text-console-ink-soft">ทำสัญญา</dt>
+                  <dd class="m-0">
+                    {formatThaiDate(signingDates(lease)[0]!)}
+                    <span class="text-console-ink-soft"> · ต่อสัญญา {signingDates(lease).slice(1).map((date) => formatThaiDate(date)).join(', ')}</span>
+                  </dd>
+                </Fragment>
+              )}
               <dt class="text-console-ink-soft">เงินประกัน</dt>
               <dd class="m-0 font-figure">{formatBaht(lease.deposit)}</dd>
               <dt class="text-console-ink-soft">ค่าเช่าล่วงหน้า</dt>
@@ -127,18 +162,41 @@ const history = [...leases].sort((a, b) => b.startDate.getTime() - a.startDate.g
               tenant side. Shown on ended leases too — a wrong end date is
               exactly the thing someone comes here to correct.
             */}
-            <p class="mb-0 mt-1 flex flex-wrap gap-x-4">
+            <p class="mb-0 mt-2 flex flex-wrap items-center gap-x-5">
               <a
                 href={consolePath(`console/leases/${lease.id}/contract`)}
                 class:list={['inline-flex min-h-9 items-center text-sm font-medium text-console-ink underline-offset-2 hover:underline', FOCUS]}
               >
                 พิมพ์สัญญาเช่า
               </a>
+              {running(lease) && (
+                <a
+                  href={consolePath(`console/leases/${lease.id}/renew`)}
+                  class:list={['inline-flex min-h-9 items-center text-sm font-medium text-console-ink underline-offset-2 hover:underline', FOCUS]}
+                >
+                  ต่อสัญญา
+                </a>
+              )}
+              {running(lease) && (
+                <a
+                  href={consolePath(`console/leases/${lease.id}/rent`)}
+                  class:list={['inline-flex min-h-9 items-center text-sm font-medium text-console-ink underline-offset-2 hover:underline', FOCUS]}
+                >
+                  เปลี่ยนค่าเช่า
+                </a>
+              )}
               <a
                 href={consolePath(`console/leases/${lease.id}/end`)}
                 class:list={['inline-flex min-h-9 items-center text-sm font-medium text-console-crit underline-offset-2 hover:underline', FOCUS]}
               >
                 {lease.endDate ? 'แก้วันสิ้นสุด' : 'บันทึกวันสิ้นสุด'}
+              </a>
+              <a
+                href={consolePath(`console/leases/${lease.id}/void`)}
+                class:list={['ml-auto inline-flex min-h-9 items-center text-sm font-medium text-console-ink-soft underline-offset-2 hover:underline', FOCUS]}
+                title="ใช้เมื่อบันทึกสัญญานี้ผิดเท่านั้น"
+              >
+                ยกเลิก (บันทึกผิด)
               </a>
             </p>
           </li>

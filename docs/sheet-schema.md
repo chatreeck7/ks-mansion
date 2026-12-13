@@ -59,7 +59,7 @@ This isn't hypothetical. Two things happened this cycle, on the real
 
 ### 1. One tab per entity
 
-`rooms`, `tenants`, `leases`, `bills`, `payments`, `meter_readings`, `assets`. No tab
+`rooms`, `tenants`, `leases`, `bills`, `payments`, `rent_changes`, `meter_readings`, `assets`. No tab
 holds more than one entity type, and no entity's rows are split across tabs.
 
 ### 2. The header row is the schema contract — read by name, not position
@@ -257,6 +257,12 @@ Identity: `id`, `room_id`, `tenant_id`, `start_date`.
   and [admin-collaboration.md](admin-collaboration.md) for the formatting trap.
 - **`signed_date` is not `start_date`.** วันที่ทำสัญญา is the contract header
   date; a tenancy is often signed before it begins.
+- **`earlier_signed_dates`** — every signing before `signed_date`, oldest
+  first, as Thai dates separated by commas (`28 ธ.ค. 2567, 10 ธ.ค. 2568`).
+  A renewal (ต่อสัญญา) re-signs on the same lease: `signed_date` becomes the
+  renewal day (what the contract prints) and the date it replaces is appended
+  here. Blank means never renewed. Out of order, or not before `signed_date`,
+  fails the row.
 - **`occupant_count` is a billing input**, not a note: ค่าน้ำ is occupants ×
   100. A blank fails the row rather than defaulting — the source spreadsheet's
   own instruction is that leaving it out makes the calculation wrong
@@ -357,6 +363,36 @@ Identity: `id`, `room_id`, `cycle`.
   against a bill row would be an edit to append-only history, and a bill takes
   more than one payment (แบ่งจ่าย), so there is no single set of columns for
   them to occupy.
+
+### `rent_changes`
+
+```
+id, lease_id, effective_cycle, rent_rate, note, archived
+```
+
+Identity: `id`, `lease_id`, `effective_cycle`, `rent_rate`.
+
+A new rent on a running lease (เปลี่ยนค่าเช่า), without ending the tenancy.
+`leases.rent_rate` stays the rate agreed at move-in; each row here sets the
+rate from one bill on. A renewal (ต่อสัญญา) is not a new lease: it sets
+`leases.signed_date` to the renewal day (moving the old one into
+`leases.earlier_signed_dates`), clears or moves `end_date`, and adds
+a row here if the rent changes with it. The printed contract states the rate
+on the first bill issued on or after `signed_date`.
+
+- **`effective_cycle` is a cycle id** — `YYYY-MM` of the month the bill is
+  issued, in ค.ศ., exactly as `bills.cycle` writes it. The rent on that bill
+  is for the month after (see the billing cycle). A Buddhist-era year is
+  refused: `2569-01` would sort after every `2026-…` cycle and apply in the
+  wrong order.
+- **The rate for a bill** is the latest live row for the lease whose
+  `effective_cycle` is on or before the bill's cycle, else `leases.rent_rate`.
+- **One live row per lease and cycle.** A wrong one is cancelled
+  (`archived`) and entered again. The console allows that only while no bill
+  for the lease has gone out at or after that cycle, and offers only cycles
+  not yet billed — a bill keeps its own figures, so a change dated under an
+  issued bill would never reach it.
+- **`rent_rate`** is whole baht per month, not negative.
 
 ### `payments`
 
@@ -475,6 +511,28 @@ KS_MANSION_DB_SPREADSHEET_ID=<the live id> \
 GOOGLE_SERVICE_ACCOUNT_JSON="$(cat ~/.secrets/ks-mansion-service-account.json)" \
 KS23_CREATE_PAYMENTS_TAB=yes \
 npx vitest run src/lib/repositories/sheets/payments-tab.migration.test.ts
+```
+
+**`rent_changes`** — a **new tab**, created the same way. **Run this before
+deploying the version that reads it**: the bill run, the month overview and
+the room page all read the tab, and a missing tab is an error, not an empty
+list.
+
+```
+KS_MANSION_DB_SPREADSHEET_ID=<the live id> \
+GOOGLE_SERVICE_ACCOUNT_JSON="$(cat ~/.secrets/ks-mansion-service-account.json)" \
+KS_CREATE_RENT_CHANGES_TAB=yes \
+npx vitest run src/lib/repositories/sheets/rent-changes-tab.migration.test.ts
+```
+
+**`leases.earlier_signed_dates`** — one more column, appended at the far
+right. Run before deploying the version that reads it:
+
+```
+KS_MANSION_DB_SPREADSHEET_ID=<the live id> \
+GOOGLE_SERVICE_ACCOUNT_JSON="$(cat ~/.secrets/ks-mansion-service-account.json)" \
+KS_ADD_LEASE_SIGNING_HISTORY=yes \
+npx vitest run src/lib/repositories/sheets/leases-signing-history.migration.test.ts
 ```
 
 **One data correction, separate from the columns:** the `rent_rate` on lease

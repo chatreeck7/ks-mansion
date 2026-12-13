@@ -4,6 +4,7 @@ import {
   getLeaseRepository,
   getMeterReadingRepository,
   getPaymentRepository,
+  getRentChangeRepository,
   getSettingsRepository,
   getDocumentTemplateRepository,
   getMaintenanceRepository,
@@ -16,6 +17,7 @@ import { BILLS_TAB } from './sheets/sheets-bill-repository';
 import { LEASES_TAB } from './sheets/sheets-lease-repository';
 import { METER_READINGS_TAB } from './sheets/sheets-meter-reading-repository';
 import { PAYMENTS_TAB } from './sheets/sheets-payment-repository';
+import { RENT_CHANGES_TAB } from './sheets/sheets-rent-change-repository';
 import { SETTINGS_TAB } from './sheets/sheets-settings-repository';
 import { DOCUMENT_TEMPLATES_TAB } from './sheets/sheets-document-template-repository';
 import {
@@ -130,6 +132,12 @@ export function repositoryProbes(env?: Record<string, unknown>): TabProbe[] {
       label: 'การรับเงิน',
       read: () => getPaymentRepository(env).listPayments(),
       inspect: () => diagnoseTab(client(), PAYMENTS_TAB),
+    },
+    {
+      tab: 'rent_changes',
+      label: 'ประวัติเปลี่ยนค่าเช่า',
+      read: () => getRentChangeRepository(env).listRentChanges(),
+      inspect: () => diagnoseTab(client(), RENT_CHANGES_TAB),
     },
     {
       tab: 'settings',
