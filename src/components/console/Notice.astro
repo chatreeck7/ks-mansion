@@ -16,6 +16,13 @@ interface Props {
 }
 
 const { tone = 'info', role, flush = false, class: extra } = Astro.props;
+/**
+ * The message, trimmed. `whitespace-pre-wrap` keeps line breaks a message
+ * means (a list joined with "\n"), but it also kept the newline and
+ * indentation around text written on its own line in a page's markup — a
+ * one-line notice rendered three lines tall (13 ธ.ค. 2569).
+ */
+const message = (await Astro.slots.render('default')).trim();
 
 const TONE = {
   ok: 'border-console-ok bg-console-ok-bg text-console-ok',
@@ -34,6 +41,4 @@ const TONE = {
     TONE[tone],
     extra,
   ]}
->
-  <slot />
-</div>
+><Fragment set:html={message} /></div>
