@@ -1,7 +1,7 @@
 ---
 // src/pages/console/leases/new.astro
 import ConsoleFrame from '@/components/console/ConsoleFrame.astro';
-import { INPUT } from '@/lib/console/ui';
+import { INPUT, RADIO } from '@/lib/console/ui';
 import DetailSheet from '@/components/console/DetailSheet.astro';
 import DetailSection from '@/components/console/DetailSection.astro';
 import ErrorSummary from '@/components/console/ErrorSummary.astro';
@@ -202,7 +202,6 @@ const typedTenant = (field: string) =>
   tenantMode === 'new' && submittedForm ? String(submittedForm.get(`${NEW_TENANT_PREFIX}${field}`) ?? '') : '';
 
 const CONTROL_CLASS = INPUT;
-const RADIO = 'h-5 w-5 accent-[#1E2D4A]';
 ---
 
 <ConsoleFrame title="เพิ่มสัญญาเช่า" activeSection="rooms" width="reading">

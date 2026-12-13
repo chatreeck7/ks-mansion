@@ -94,3 +94,6 @@ export const ACTIONS = 'mt-6 flex flex-wrap items-center gap-3 border-t border-c
 
 /** Section heading inside a page or card. Mali, like a hand-written label. */
 export const SECTION_TITLE = 'mb-2 font-hand text-[17px] font-semibold tracking-normal text-console-ink';
+
+/** A radio button, sized for a thumb, in the console's ink colour. */
+export const RADIO = 'h-5 w-5 accent-[#1E2D4A]';

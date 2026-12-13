@@ -170,6 +170,8 @@ const history = roomBills.filter((b) => b.cycle !== cycle.id).slice(0, 3).map((b
 const payable = thisSettlement && thisSettlement.outstanding > 0;
 // Set by ยกเลิกสัญญา on its way back here, so the person sees it landed.
 const voided = Astro.url.searchParams.has('voided');
+const renewedId = Astro.url.searchParams.get('renewed');
+const renewed = renewedId ? leases.find((lease) => lease.id === renewedId) ?? null : null;
 ---
 
 <ConsoleFrame title={`ห้อง ${room.label}`} activeSection="rooms">
@@ -192,6 +194,7 @@ const voided = Astro.url.searchParams.has('voided');
   </PageHeader>
 
   {voided && <Notice tone="ok" role="status">ยกเลิกสัญญาที่บันทึกผิดแล้ว</Notice>}
+  {renewed && <Notice tone="ok" role="status">ต่อสัญญาแล้ว — <a href={consolePath(`console/leases/${renewed.id}/contract`)} class="font-semibold underline underline-offset-2">พิมพ์สัญญาฉบับต่ออายุ</a></Notice>}
 
   <div class="flex flex-col gap-4">
     <Card>

@@ -367,8 +367,11 @@ id, lease_id, effective_cycle, rent_rate, note, archived
 Identity: `id`, `lease_id`, `effective_cycle`, `rent_rate`.
 
 A new rent on a running lease (เปลี่ยนค่าเช่า), without ending the tenancy.
-`leases.rent_rate` stays the rate **signed**, which is what the contract
-prints; each row here sets the rate from one bill on.
+`leases.rent_rate` stays the rate agreed at move-in; each row here sets the
+rate from one bill on. A renewal (ต่อสัญญา) is not a new lease: it sets
+`leases.signed_date` to the renewal day, clears or moves `end_date`, and adds
+a row here if the rent changes with it. The printed contract states the rate
+on the first bill issued on or after `signed_date`.
 
 - **`effective_cycle` is a cycle id** — `YYYY-MM` of the month the bill is
   issued, in ค.ศ., exactly as `bills.cycle` writes it. The rent on that bill

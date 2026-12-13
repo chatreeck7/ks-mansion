@@ -13,9 +13,10 @@ import type { Lease } from './lease';
  * - **The family asks "when did this room go up, and from what"**, and the
  *   answer is a list, not a field.
  *
- * `Lease.rentRate` stays what was agreed at signing, which is what the
- * contract and the movement register print. The rate for a given bill is
- * `rentRateFor`.
+ * `Lease.rentRate` stays what was agreed at move-in, which is what the
+ * movement register prints. The rate for a given bill is `rentRateFor`; the
+ * contract prints the rate at its last signing (`contractRentRate`, which
+ * a renewal — ต่อสัญญา — moves).
  *
  * The unit is a billing cycle, not a date: rent is billed a month ahead on
  * the cycle's bill (see `BillingCycle.rentMonth`), so "from which bill" is

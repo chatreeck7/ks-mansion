@@ -1,0 +1,219 @@
+---
+// src/pages/console/leases/[lease]/renew.astro
+import ConsoleFrame from '@/components/console/ConsoleFrame.astro';
+import Button from '@/components/console/Button.astro';
+import DetailSection from '@/components/console/DetailSection.astro';
+import DetailSheet from '@/components/console/DetailSheet.astro';
+import ErrorSummary from '@/components/console/ErrorSummary.astro';
+import FormField from '@/components/console/FormField.astro';
+import Notice from '@/components/console/Notice.astro';
+import { dateToInput } from '@/lib/console/lease-form';
+import { renewalBlocker, renewalFromForm, type RenewalErrors, type RenewalFormValues } from '@/lib/console/lease-renewal';
+import { consolePath } from '@/lib/console/paths';
+import { rentChangeCycles } from '@/lib/console/rent-change-form';
+import { ACTIONS, FOCUS, PROSE, RADIO } from '@/lib/console/ui';
+import { formatBaht, formatThaiDate } from '@/lib/format/thai';
+import { cycleFor } from '@/lib/models/billing-cycle';
+import { leaseTermLabel } from '@/lib/models/lease';
+import { rentChangesFor, rentRateFor } from '@/lib/models/rent-change';
+import { displayName } from '@/lib/models/tenant';
+import {
+  getBillRepository,
+  getLeaseRepository,
+  getRentChangeRepository,
+  getRoomRepository,
+  getTenantRepository,
+} from '@/lib/repositories';
+
+/**
+ * ต่อสัญญา — the same tenant stays on, on the same lease row (see
+ * `lease-renewal.ts` for why not a new lease). One form re-signs it, sets
+ * when it ends, and optionally raises or lowers the rent from a bill on;
+ * afterwards the contract prints with the renewal date and that rent.
+ */
+
+const env = Astro.locals.runtime?.env;
+const leases = getLeaseRepository(env);
+const lease = await leases.getLease(Astro.params.lease!);
+if (!lease) {
+  return new Response(null, { status: 404, statusText: 'Not Found' });
+}
+
+const rooms = getRoomRepository(env);
+const rentChanges = getRentChangeRepository(env);
+const [room, tenant, bills, allChanges] = await Promise.all([
+  rooms.getRoom(lease.roomId),
+  getTenantRepository(env).getTenant(lease.tenantId),
+  getBillRepository(env).listBills(),
+  rentChanges.listRentChanges(),
+]);
+
+const now = new Date();
+const roomLabel = room?.label ?? lease.roomId;
+const roomHref = consolePath(`console/rooms/${lease.roomId}`);
+const blocker = renewalBlocker(lease, now);
+const changes = rentChangesFor(lease.id, allChanges);
+// Offered as if the lease ran on: a renewal is what moves its end, so the
+// old end date must not cut the list short.
+const cycles = rentChangeCycles({ id: lease.id, endDate: null }, bills, now);
+const currentRate = rentRateFor(lease, changes, cycleFor(now));
+
+let error: string | null = null;
+let fieldErrors: RenewalErrors = {};
+let values: RenewalFormValues = {
+  renewedOn: dateToInput(now),
+  endMode: 'open',
+  endDate: '',
+  rentRate: '',
+  note: '',
+};
+
+if (Astro.request.method === 'POST' && !blocker) {
+  const form = await Astro.request.formData();
+  const field = (name: keyof RenewalFormValues) => String(form.get(name) ?? '');
+  values = {
+    renewedOn: field('renewedOn'),
+    endMode: field('endMode'),
+    endDate: field('endDate'),
+    rentRate: field('rentRate'),
+    note: field('note'),
+  };
+
+  const result = renewalFromForm(values, lease, cycles, changes);
+  const clash = result.rentChange && changes.find((change) => change.effectiveCycle === result.rentChange!.effectiveCycle);
+  if (result.errors) {
+    fieldErrors = result.errors;
+    error = 'ยังต่อสัญญาไม่ได้ — ดูช่องที่มีข้อความสีแดง';
+  } else if (clash) {
+    fieldErrors = { rentRate: 'บิลแรกหลังวันต่อสัญญามีการเปลี่ยนค่าเช่าอยู่แล้ว — ยกเลิกรายการเดิมในหน้าเปลี่ยนค่าเช่าก่อน' };
+    error = 'ยังต่อสัญญาไม่ได้ — ดูช่องที่มีข้อความสีแดง';
+  } else {
+    try {
+      // The lease first: it carries the overlap check, and a refused end date
+      // should stop the renewal before a rent change is written for it.
+      await leases.updateLease(lease.id, result.lease);
+      // Staying on, so no longer under notice.
+      if (room?.status === 'noticeGiven') await rooms.updateRoom(room.id, { status: 'occupied' });
+      if (result.rentChange) {
+        try {
+          await rentChanges.createRentChange(result.rentChange);
+        } catch (cause) {
+          const reason = cause instanceof Error ? cause.message : String(cause);
+          throw new Error(`ต่อสัญญาแล้ว แต่บันทึกค่าเช่าใหม่ไม่ผ่าน: ${reason} — ไปเปลี่ยนค่าเช่าในหน้าเปลี่ยนค่าเช่าอีกครั้ง`);
+        }
+      }
+      return Astro.redirect(`${roomHref}?renewed=${encodeURIComponent(lease.id)}`, 303);
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : String(cause);
+    }
+  }
+}
+---
+
+<ConsoleFrame title={`ต่อสัญญา ห้อง ${roomLabel}`} activeSection="rooms" width="reading">
+  <a href={roomHref} class:list={['mb-3 inline-flex min-h-11 items-center text-base font-medium text-console-ink-soft no-underline hover:text-console-ink', FOCUS]}>← กลับไปห้อง {roomLabel}</a>
+  <DetailSheet title={`ห้อง ${roomLabel}`} meta={`ต่อสัญญา · ${tenant ? displayName(tenant) : lease.tenantId}`}>
+    <DetailSection heading="สัญญาตอนนี้">
+      <dl class:list={[PROSE, 'm-0 grid grid-cols-[auto_1fr] gap-x-5 gap-y-1']}>
+        <dt class="text-console-ink-soft">ระยะสัญญา</dt>
+        <dd>{leaseTermLabel(lease)}</dd>
+        <dt class="text-console-ink-soft">ทำสัญญาล่าสุด</dt>
+        <dd>{lease.signedDate ? formatThaiDate(lease.signedDate) : 'ไม่ได้บันทึก'}</dd>
+        <dt class="text-console-ink-soft">ค่าเช่า</dt>
+        <dd><span class="font-figure">{formatBaht(currentRate)}</span> บาท/เดือน</dd>
+      </dl>
+    </DetailSection>
+
+    <DetailSection heading="ต่อสัญญา">
+      <ErrorSummary message={error} />
+      {
+        blocker ? (
+          <>
+            <Notice tone="mute" flush>{blocker}</Notice>
+            <div class={ACTIONS}>
+              <Button href={consolePath(`console/leases/new?room=${lease.roomId}&tenant=${lease.tenantId}`)} size="lg">ทำสัญญาใหม่</Button>
+              <Button href={roomHref} variant="secondary" size="lg">กลับไปห้อง</Button>
+            </div>
+          </>
+        ) : (
+          <form method="POST" data-renew-lease data-room={roomLabel} novalidate>
+            <p class:list={[PROSE, 'mb-5']}>ผู้เช่าคนเดิมอยู่ต่อในสัญญาเดิม เงินประกันและประวัติไม่เปลี่ยน ไม่นับเป็นย้ายออก-ย้ายเข้า</p>
+            {room?.status === 'noticeGiven' && (
+              <Notice tone="info" flush class="mb-5">ห้องนี้สถานะ "แจ้งออก" อยู่ — ต่อสัญญาแล้วจะเปลี่ยนเป็น "มีผู้เช่า"</Notice>
+            )}
+
+            <div class="grid gap-5 sm:grid-cols-2 [&>*]:min-w-0">
+              <FormField name="renewedOn" label="วันที่ต่อสัญญา" type="date" value={values.renewedOn} required span="half" error={fieldErrors.renewedOn} hint="วันที่เซ็นสัญญาฉบับต่ออายุ — พิมพ์บนหัวสัญญา" />
+
+              <fieldset class="m-0 flex flex-col gap-1 border-0 p-0 sm:col-span-2" data-end-choice>
+                <legend class="mb-1 text-[15px] font-medium text-console-ink-soft">สิ้นสุดสัญญา <span class="text-console-crit" aria-hidden="true">*</span></legend>
+                <div class="flex flex-wrap gap-x-6">
+                  <label class="inline-flex min-h-11 items-center gap-2 text-[15px] font-medium">
+                    <input type="radio" name="endMode" value="open" checked={values.endMode !== 'date'} class={RADIO} />
+                    ไม่กำหนด (อยู่ต่อไปเรื่อยๆ)
+                  </label>
+                  <label class="inline-flex min-h-11 items-center gap-2 text-[15px] font-medium">
+                    <input type="radio" name="endMode" value="date" checked={values.endMode === 'date'} class={RADIO} />
+                    ถึงวันที่
+                  </label>
+                </div>
+                {fieldErrors.endMode && <p class="text-sm font-medium text-console-crit">{fieldErrors.endMode}</p>}
+              </fieldset>
+              <div data-end-date class="sm:col-span-2" style={values.endMode === 'date' ? undefined : 'display:none'}>
+                <FormField name="endDate" label="วันสิ้นสุดใหม่" type="date" value={values.endDate} span="half" error={fieldErrors.endDate} />
+              </div>
+            </div>
+
+            <h3 class="mb-2 mt-8 font-hand text-[17px] font-semibold text-console-ink">ค่าเช่า</h3>
+            <p class="mb-4 text-[15px] leading-[1.7] text-console-ink-soft">เว้นว่างถ้าค่าเช่าเท่าเดิม ({formatBaht(currentRate)} บาท/เดือน) · ค่าเช่าใหม่เริ่มที่บิลแรกหลังวันต่อสัญญา และพิมพ์ลงสัญญาฉบับต่ออายุ</p>
+            <div class="grid gap-5 sm:grid-cols-2 [&>*]:min-w-0">
+              <FormField name="rentRate" label="ค่าเช่าใหม่ (บาท/เดือน)" value={values.rentRate} inputmode="numeric" span="half" error={fieldErrors.rentRate} />
+              <FormField name="note" label="หมายเหตุค่าเช่า" value={values.note} span="half" maxlength={200} hint='ว่างไว้ = "ต่อสัญญา"' />
+            </div>
+
+            <div class={ACTIONS}>
+              <Button type="submit" size="lg">ต่อสัญญา</Button>
+              <Button href={roomHref} variant="secondary" size="lg">ไม่ต่อ</Button>
+            </div>
+          </form>
+        )
+      }
+    </DetailSection>
+  </DetailSheet>
+</ConsoleFrame>
+
+<script>
+  import { guardForm } from '@/lib/console/confirm-dialog';
+  import { formatThaiDate } from '@/lib/format/thai';
+  import { dateFromInput } from '@/lib/console/lease-form';
+
+  const form = document.querySelector<HTMLFormElement>('form[data-renew-lease]');
+  if (form) {
+    const endBlock = form.querySelector<HTMLElement>('[data-end-date]');
+    const mode = () => form.querySelector<HTMLInputElement>('input[name="endMode"]:checked')?.value ?? 'open';
+    const sync = () => {
+      if (endBlock) endBlock.style.display = mode() === 'date' ? '' : 'none';
+    };
+    form.querySelectorAll('input[name="endMode"]').forEach((radio) => radio.addEventListener('change', sync));
+    sync();
+
+    const thai = (name: string) => {
+      const value = form.querySelector<HTMLInputElement>(`input[name="${name}"]`)?.value ?? '';
+      const date = dateFromInput(value);
+      return date ? formatThaiDate(date) : '—';
+    };
+
+    guardForm(form, () => {
+      const rate = form.querySelector<HTMLInputElement>('input[name="rentRate"]')?.value.trim() ?? '';
+      return {
+        title: `ต่อสัญญาห้อง ${form.dataset.room ?? ''}?`,
+        rows: [
+          { label: 'วันที่ต่อสัญญา', value: thai('renewedOn') },
+          { label: 'สิ้นสุด', value: mode() === 'date' ? thai('endDate') : 'ไม่กำหนด' },
+          { label: 'ค่าเช่า', value: rate ? `${rate} บาท/เดือน`: 'เท่าเดิม', note: rate ? 'เริ่มบิลแรกหลังวันต่อสัญญา' : undefined },
+        ],
+        confirmLabel: 'ยืนยัน ต่อสัญญา',
+      };
+    });
+  }
+</script>
