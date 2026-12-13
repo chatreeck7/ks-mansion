@@ -1,0 +1,280 @@
+---
+// src/pages/console/tenants/sheet.astro
+import ConsoleFrame from '@/components/console/ConsoleFrame.astro';
+import Button from '@/components/console/Button.astro';
+import ErrorSummary from '@/components/console/ErrorSummary.astro';
+import Notice from '@/components/console/Notice.astro';
+import PageHeader from '@/components/console/PageHeader.astro';
+import { consolePath } from '@/lib/console/paths';
+import {
+  cellName,
+  sheetChangesFromForm,
+  sheetValues,
+  wasName,
+  type SheetField,
+} from '@/lib/console/tenant-sheet';
+import { tenantRegister } from '@/lib/console/tenant-register';
+import { FOCUS, INPUT, INPUT_ERROR, LINK } from '@/lib/console/ui';
+import { getLeaseRepository, getRoomRepository, getTenantRepository } from '@/lib/repositories';
+
+/**
+ * แก้ไขทั้งตาราง — every current tenant's everyday details on one sheet,
+ * laid out like the ผลประเมินผู้เช่า table the family already reads: room,
+ * occupants, name, occupation, grade, phone. Type over what is wrong, save
+ * once.
+ *
+ * A plain `<form>`, like the meter grid: tabbing down a table and pressing
+ * save is what a form already does. Each tenant is written on its own, and a
+ * failure is reported against its room without undoing the ones that saved.
+ */
+
+const env = Astro.locals.runtime?.env;
+const repository = getTenantRepository(env);
+const listHref = consolePath('console/tenants');
+
+let errors: { tenantId: string; message: string }[] = [];
+let saved = 0;
+let submitted: FormData | null = null;
+
+const load = async () => {
+  const [tenants, leases, rooms] = await Promise.all([
+    repository.listTenants(),
+    getLeaseRepository(env).listLeases(),
+    getRoomRepository(env).listRooms(),
+  ]);
+  return tenantRegister(tenants, leases, rooms, new Date());
+};
+
+let reg = await load();
+
+if (Astro.request.method === 'POST') {
+  submitted = await Astro.request.formData();
+  const submission = sheetChangesFromForm(
+    submitted,
+    reg.current.map((line) => line.tenant.id),
+  );
+  errors = [...submission.errors];
+
+  for (const { tenantId, changes } of submission.changes) {
+    try {
+      await repository.updateTenant(tenantId, changes);
+      saved += 1;
+    } catch (cause) {
+      errors.push({ tenantId, message: cause instanceof Error ? cause.message : String(cause) });
+    }
+  }
+
+  if (errors.length === 0) {
+    // POST-redirect-GET: a refresh must not post the sheet again.
+    return Astro.redirect(`${consolePath('console/tenants/sheet')}?saved=${saved}`, 303);
+  }
+  if (saved > 0) reg = await load();
+}
+
+const savedParam = submitted ? null : Astro.url.searchParams.get('saved');
+if (savedParam !== null) saved = Number(savedParam) || 0;
+
+const failed = new Set(errors.map((e) => e.tenantId));
+const roomOf = new Map(reg.current.map((line) => [line.tenant.id, line.roomLabel]));
+const errorText = errors.map((e) => `ห้อง ${roomOf.get(e.tenantId) ?? '?'}: ${e.message}`).join('\n');
+
+/**
+ * What a cell shows. A row that failed keeps what was typed, so one bad
+ * cell does not cost the person their other edits in that row; its `.was`
+ * stays what the store held, so the retry still writes only their edits.
+ */
+function shown(tenantId: string, field: SheetField, stored: string): string {
+  if (submitted && failed.has(tenantId)) {
+    const typed = submitted.get(cellName(tenantId, field));
+    if (typed !== null) return String(typed);
+  }
+  return stored;
+}
+
+const GRADES = [
+  { value: '', label: '—' },
+  { value: 'A', label: 'A ดีมาก' },
+  { value: 'B', label: 'B ดี' },
+  { value: 'C', label: 'C พอใช้' },
+];
+
+const CELL = `${INPUT} min-h-10 px-2 text-[15px]`;
+/** Shown above each field on a phone; read by screen readers only at desk width. */
+const LABEL = 'mb-1 block text-sm font-medium text-console-ink-soft desk:sr-only';
+
+interface SheetColumn {
+  key: SheetField;
+  label: string;
+}
+/** Before the grade select, then after it — the evaluation sheet's order. */
+const TEXT_FIELDS: SheetColumn[] = [
+  { key: 'nickname', label: 'ชื่อเล่น' },
+  { key: 'occupation', label: 'อาชีพ' },
+];
+const TAIL_FIELDS: SheetColumn[] = [
+  { key: 'phone', label: 'เบอร์โทร' },
+  { key: 'note', label: 'หมายเหตุ' },
+];
+const stars = (count: number) => '*'.repeat(Math.max(0, count)).split('').join(' ');
+---
+
+<ConsoleFrame title="แก้ไขข้อมูลผู้เช่าทั้งตาราง" activeSection="tenants">
+  <a href={listHref} class:list={['mb-3 inline-flex min-h-11 items-center text-base font-medium text-console-ink-soft no-underline hover:text-console-ink', FOCUS]}>← กลับไปรายชื่อผู้เช่า</a>
+  <PageHeader
+    title="แก้ไขทั้งตาราง"
+    subtitle={`ผู้เช่าที่มีสัญญา ${reg.current.length} ห้อง · แก้ช่องที่ผิดแล้วกดบันทึกครั้งเดียว`}
+  />
+
+  {saved > 0 && errors.length === 0 && <Notice tone="ok" role="status">บันทึกแล้ว {saved} คน</Notice>}
+  {savedParam === '0' && <Notice tone="mute" role="status">ไม่มีช่องที่เปลี่ยน — ยังไม่ได้บันทึกอะไร</Notice>}
+  {saved > 0 && errors.length > 0 && (
+    <Notice tone="warn" role="status">บันทึกแล้ว {saved} คน ส่วนที่เหลือยังไม่ผ่าน — ดูด้านล่าง</Notice>
+  )}
+  <ErrorSummary message={errorText || null} />
+
+  {
+    reg.current.length === 0 ? (
+      <p class="text-[15px] text-console-ink-soft">ยังไม่มีผู้เช่าที่มีสัญญาอยู่</p>
+    ) : (
+      <form method="POST" data-tenant-sheet>
+        {/* One grid, two readings: a ruled table at desk width (the header row
+            names the columns), a card per room on a phone (each field carries
+            its own label). Not two copies of the inputs — that would post
+            every field twice. */}
+        <div role="table" aria-label="ข้อมูลผู้เช่าทุกห้อง" class="border-t-2 border-console-ink text-[15px]">
+          <div role="row" class="hidden border-b border-console-rule py-2 text-sm font-semibold text-console-ink-soft desk:grid desk:grid-cols-[56px_48px_minmax(150px,1.3fr)_110px_minmax(130px,1.2fr)_120px_140px_minmax(120px,1fr)] desk:gap-x-2 desk:px-2">
+            {['ห้อง', 'ผู้พัก', 'ชื่อ', 'ชื่อเล่น', 'อาชีพ', 'ผลประเมิน', 'เบอร์โทร', 'หมายเหตุ'].map((h) => (
+              <span role="columnheader">{h}</span>
+            ))}
+          </div>
+          {reg.current.map((line) => {
+            const t = line.tenant;
+            const stored = sheetValues(t);
+            const bad = failed.has(t.id);
+            const occupants = line.lease?.occupantCount ?? 0;
+            return (
+              <div
+                role="row"
+                class:list={[
+                  'grid grid-cols-2 gap-x-3 gap-y-2 border-b border-console-rule px-1 py-3',
+                  'desk:grid-cols-[56px_48px_minmax(150px,1.3fr)_110px_minmax(130px,1.2fr)_120px_140px_minmax(120px,1fr)] desk:items-center desk:gap-x-2 desk:px-2 desk:py-1',
+                  bad && 'bg-console-crit-bg',
+                ]}
+              >
+                <span role="rowheader" class="col-span-2 flex items-baseline gap-3 desk:contents">
+                  <span class="whitespace-nowrap font-hand text-lg font-semibold desk:text-[17px]">{line.roomLabel}</span>
+                  <span class="font-figure text-console-ink-soft" title={`${occupants} คน (แก้ที่สัญญาเช่า)`}>
+                    <span aria-hidden="true">{stars(occupants)}</span>
+                    <span class="sr-only">{occupants} คน</span>
+                  </span>
+                  <a
+                    href={consolePath(`console/tenants/${t.id}/edit?from=sheet`)}
+                    class:list={[LINK, 'min-w-0 truncate']}
+                    title="แก้ข้อมูลทั้งหมด (ที่อยู่ บัตร ข้อมูลสัญญา)"
+                  >
+                    {t.fullName}
+                  </a>
+                </span>
+                {TEXT_FIELDS.map((f) => (
+                  <span role="cell">
+                    <label for={`cell-${t.id}-${f.key}`} class={LABEL}>{f.label}</label>
+                    <input type="hidden" name={wasName(t.id, f.key)} value={stored[f.key]} />
+                    <input
+                      id={`cell-${t.id}-${f.key}`}
+                      name={cellName(t.id, f.key)}
+                      value={shown(t.id, f.key, stored[f.key])}
+                      aria-label={`${f.label} ห้อง ${line.roomLabel}`}
+                      data-sheet-input={f.key}
+                      class:list={[CELL, bad && INPUT_ERROR]}
+                    />
+                  </span>
+                ))}
+                <span role="cell">
+                  <label for={`cell-${t.id}-evaluationGrade`} class={LABEL}>ผลประเมิน</label>
+                  <input type="hidden" name={wasName(t.id, 'evaluationGrade')} value={stored.evaluationGrade} />
+                  <select
+                    id={`cell-${t.id}-evaluationGrade`}
+                    name={cellName(t.id, 'evaluationGrade')}
+                    aria-label={`ผลประเมิน ห้อง ${line.roomLabel}`}
+                    data-sheet-input="evaluationGrade"
+                    class:list={[CELL, bad && INPUT_ERROR]}
+                  >
+                    {GRADES.map((g) => (
+                      <option value={g.value} selected={shown(t.id, 'evaluationGrade', stored.evaluationGrade) === g.value}>
+                        {g.label}
+                      </option>
+                    ))}
+                  </select>
+                </span>
+                {TAIL_FIELDS.map((f) => (
+                  <span role="cell" class:list={[f.key === 'note' && 'col-span-2 desk:col-span-1']}>
+                    <label for={`cell-${t.id}-${f.key}`} class={LABEL}>{f.label}</label>
+                    <input type="hidden" name={wasName(t.id, f.key)} value={stored[f.key]} />
+                    <input
+                      id={`cell-${t.id}-${f.key}`}
+                      name={cellName(t.id, f.key)}
+                      value={shown(t.id, f.key, stored[f.key])}
+                      aria-label={`${f.label} ห้อง ${line.roomLabel}`}
+                      data-sheet-input={f.key}
+                      type={f.key === 'phone' ? 'tel' : 'text'}
+                      class:list={[CELL, f.key === 'phone' && 'font-figure', bad && INPUT_ERROR]}
+                    />
+                  </span>
+                ))}
+              </div>
+            );
+          })}
+        </div>
+
+        <div class="mt-4 flex desk:sticky desk:bottom-0 flex-col gap-3 border-t border-console-rule bg-console-paper py-3 desk:flex-row desk:items-center desk:justify-between">
+          <p class="text-[15px] text-console-ink-soft">
+            บันทึกเฉพาะช่องที่แก้ · กดชื่อเพื่อแก้ที่อยู่ บัตร และข้อมูลสัญญา · จำนวนผู้พักแก้ที่สัญญาเช่า
+          </p>
+          <div class="flex gap-2">
+            <Button href={listHref} variant="secondary">ยกเลิก</Button>
+            <Button type="submit" size="lg">บันทึก</Button>
+          </div>
+        </div>
+      </form>
+    )
+  }
+</ConsoleFrame>
+
+<script>
+  // Spreadsheet keys, as on the meter grid: Enter or ↓ moves down the
+  // column, ↑ moves up. Enter never submits from a cell; the button does.
+  document.addEventListener('keydown', (event) => {
+    const input = event.target as HTMLInputElement | HTMLSelectElement | null;
+    const column = input?.dataset?.sheetInput;
+    if (!input || !column || input instanceof HTMLSelectElement) return;
+    const down = event.key === 'Enter' || event.key === 'ArrowDown';
+    const up = event.key === 'ArrowUp';
+    if (!down && !up) return;
+    event.preventDefault();
+    const cells = [...document.querySelectorAll<HTMLInputElement>(`[data-sheet-input="${column}"]`)];
+    const next = cells[cells.indexOf(input as HTMLInputElement) + (down ? 1 : -1)];
+    if (next) {
+      next.focus();
+      next.select();
+    }
+  });
+
+  // Leaving with unsaved edits asks first: a whole table of typing is a lot
+  // to lose to one stray tap on the back link.
+  const sheet = document.querySelector<HTMLFormElement>('form[data-tenant-sheet]');
+  if (sheet) {
+    let submitting = false;
+    sheet.addEventListener('submit', () => {
+      submitting = true;
+    });
+    window.addEventListener('beforeunload', (event) => {
+      if (submitting) return;
+      const dirty = [...sheet.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-sheet-input]')].some((el) =>
+        el instanceof HTMLSelectElement
+          ? [...el.options].some((o) => o.selected !== o.defaultSelected)
+          : el.value !== el.defaultValue,
+      );
+      if (dirty) event.preventDefault();
+    });
+  }
+</script>

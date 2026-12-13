@@ -6,7 +6,7 @@ import Chip from '@/components/console/Chip.astro';
 import PageHeader from '@/components/console/PageHeader.astro';
 import { consolePath } from '@/lib/console/paths';
 import { tenantRegister, type TenantLine } from '@/lib/console/tenant-register';
-import { FOCUS, INPUT, SECTION_TITLE } from '@/lib/console/ui';
+import { FOCUS, INPUT, LINK, SECTION_TITLE } from '@/lib/console/ui';
 import { formatThaiDate } from '@/lib/format/thai';
 import { getLeaseRepository, getRoomRepository, getTenantRepository } from '@/lib/repositories';
 
@@ -31,6 +31,7 @@ const [tenants, leases, rooms] = await Promise.all([
 ]);
 const reg = tenantRegister(tenants, leases, rooms, new Date(), query);
 const tenantHref = (line: TenantLine) => consolePath(`console/tenants/${line.tenant.id}`);
+const editHref = (line: TenantLine) => consolePath(`console/tenants/${line.tenant.id}/edit?from=list`);
 const shortName = (line: TenantLine) => line.tenant.nickname.trim() || line.tenant.fullName;
 ---
 
@@ -51,6 +52,7 @@ const shortName = (line: TenantLine) => line.tenant.nickname.trim() || line.tena
           class:list={[INPUT, 'desk:w-[280px]']}
         />
       </form>
+      <Button href={consolePath('console/tenants/sheet')} variant="secondary">แก้ไขทั้งตาราง</Button>
       <Button href={consolePath('console/tenants/new')}>+ เพิ่มผู้เช่า</Button>
     </Fragment>
   </PageHeader>
@@ -92,10 +94,13 @@ const shortName = (line: TenantLine) => line.tenant.nickname.trim() || line.tena
               <tr class="border-b border-console-rule text-left text-sm text-console-ink-soft">
                 <th scope="col" class="px-3 py-2 font-semibold">ห้อง</th>
                 <th scope="col" class="px-3 py-2 font-semibold">ชื่อ</th>
+                <th scope="col" class="px-3 py-2 font-semibold">อาชีพ</th>
+                <th scope="col" class="px-3 py-2 font-semibold">ผลประเมิน</th>
                 <th scope="col" class="px-3 py-2 font-semibold">โทร</th>
                 <th scope="col" class="px-3 py-2 font-semibold">เริ่มเช่า</th>
                 <th scope="col" class="px-3 py-2 font-semibold">ผู้พัก</th>
                 <th scope="col" class="px-3 py-2 font-semibold">ข้อมูลที่ขาด</th>
+                <th scope="col" class="px-3 py-2"><span class="sr-only">แก้ไข</span></th>
               </tr>
             </thead>
             <tbody>
@@ -108,6 +113,8 @@ const shortName = (line: TenantLine) => line.tenant.nickname.trim() || line.tena
                     </a>
                     {line.tenant.nickname && <span class="text-console-ink-soft"> ({line.tenant.nickname})</span>}
                   </td>
+                  <td class="px-3">{line.tenant.occupation || '—'}</td>
+                  <td class="px-3">{line.tenant.evaluationGrade ?? '—'}</td>
                   <td class="px-3 font-figure text-sm">{line.tenant.phone || '—'}</td>
                   <td class="px-3">{line.lease ? formatThaiDate(line.lease.startDate) : '—'}</td>
                   <td class="px-3">{line.lease ? `${line.lease.occupantCount} คน` : '—'}</td>
@@ -117,6 +124,9 @@ const shortName = (line: TenantLine) => line.tenant.nickname.trim() || line.tena
                         <Chip tone="missing">? {gap}</Chip>
                       ))}
                     </span>
+                  </td>
+                  <td class="px-3 text-right">
+                    <a href={editHref(line)} class:list={[LINK, 'text-sm']} aria-label={`แก้ไข ${line.tenant.fullName}`}>แก้ไข</a>
                   </td>
                 </tr>
               ))}

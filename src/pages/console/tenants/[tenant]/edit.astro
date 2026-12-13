@@ -21,6 +21,19 @@ if (!tenant) {
 
 const detailHref = consolePath(`console/tenants/${tenant.id}`);
 
+/**
+ * Where to go after saving or cancelling: back where the person came from.
+ * A fixed set of names rather than a URL, so the parameter cannot be used to
+ * send someone off-site.
+ */
+const RETURNS = {
+  list: { href: consolePath('console/tenants'), label: 'กลับไปรายชื่อผู้เช่า' },
+  sheet: { href: consolePath('console/tenants/sheet'), label: 'กลับไปแก้ไขทั้งตาราง' },
+  profile: { href: detailHref, label: 'กลับไปข้อมูลผู้เช่า' },
+} as const;
+const from = Astro.url.searchParams.get('from');
+const back = from === 'list' || from === 'sheet' ? RETURNS[from] : RETURNS.profile;
+
 let error: string | null = null;
 // Starts as what is on file; a failed post replaces it with what was typed.
 let values: TenantDraft = tenant;
@@ -30,7 +43,7 @@ if (Astro.request.method === 'POST') {
 
   try {
     await repository.updateTenant(tenant.id, values);
-    return Astro.redirect(detailHref, 303);
+    return Astro.redirect(back.href, 303);
   } catch (cause) {
     error = cause instanceof Error ? cause.message : String(cause);
   }
@@ -38,10 +51,10 @@ if (Astro.request.method === 'POST') {
 ---
 
 <ConsoleFrame title={`แก้ไข ${tenant.fullName}`} activeSection="tenants" width="reading">
-  <a href={detailHref} class="inline-flex min-h-11 items-center text-base font-medium text-console-ink-soft no-underline hover:text-console-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-console-ink mb-3">← กลับไปข้อมูลผู้เช่า</a>
+  <a href={back.href} class="inline-flex min-h-11 items-center text-base font-medium text-console-ink-soft no-underline hover:text-console-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-console-ink mb-3">← {back.label}</a>
   <DetailSheet title={displayName(tenant)} meta="แก้ไขข้อมูลผู้เช่า">
     <DetailSection heading="ข้อมูลผู้เช่า">
-      <TenantForm values={values} error={error} submitLabel="บันทึก" cancelHref={detailHref} />
+      <TenantForm values={values} error={error} submitLabel="บันทึก" cancelHref={back.href} />
     </DetailSection>
 
     <DetailSection heading="เก็บเข้าคลัง">
