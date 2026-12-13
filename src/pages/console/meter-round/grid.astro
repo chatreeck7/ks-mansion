@@ -6,7 +6,7 @@ import ErrorSummary from '@/components/console/ErrorSummary.astro';
 import Notice from '@/components/console/Notice.astro';
 import PageHeader from '@/components/console/PageHeader.astro';
 import LedgerTable from '@/components/console/LedgerTable.astro';
-import { draftsFromForm, METER_GRID_COLUMNS, toMeterGridGroups } from '@/lib/console/meter-grid';
+import { draftsFromForm, METER_GRID_COLUMNS, requiredUnread, toMeterGridGroups } from '@/lib/console/meter-grid';
 import { saveRoundReading } from '@/lib/console/meter-reading-save';
 import { startMetersFor, startRound } from '@/lib/console/meter-round';
 import { consolePath } from '@/lib/console/paths';
@@ -110,6 +110,7 @@ if (submitted) {
 // figure is on the sheet now, and leaving it in the field invites a second
 // submit that appends the same reading again as zero units against itself.
 const saved = savedKeys.size;
+const missing = requiredUnread(round);
 const groups = toMeterGridGroups(
   round,
   readDate,
@@ -144,6 +145,11 @@ const groups = toMeterGridGroups(
     <Notice tone="warn" role="status">บันทึกแล้ว {saved} รายการ ส่วนที่เหลือยังไม่ผ่าน — ดูด้านล่าง</Notice>
   )}
   <ErrorSummary message={errors.length > 0 ? errors.join('\n') : null} />
+  {missing.length > 0 && (
+    <Notice tone="crit">
+      ห้องที่มีผู้เช่ายังไม่ได้จดรอบนี้ {missing.length} ห้อง: {missing.join(', ')} — ต้องจดให้ครบก่อนออกบิล
+    </Notice>
+  )}
 
   <form method="POST" data-meter-grid>
     <LedgerTable columns={METER_GRID_COLUMNS} groups={groups} sheet />

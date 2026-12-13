@@ -15,6 +15,7 @@ function stop(overrides: Partial<RoundStop> = {}): RoundStop {
     currentReading: null,
     note: null,
     skippedInSweep: false,
+    required: false,
     ...overrides,
   };
 }

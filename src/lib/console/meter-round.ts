@@ -1,5 +1,5 @@
 import type { MeterReading, MeterReadingDraft, MeterType } from '@/lib/models/meter-reading';
-import type { Lease } from '@/lib/models/lease';
+import { activeLeaseFor, type Lease } from '@/lib/models/lease';
 import { billingStartsIn, cycleMonthStart, type BillingCycle } from '@/lib/models/billing-cycle';
 import { inWalkingOrder, type Room } from '@/lib/models/room';
 
@@ -60,6 +60,15 @@ export interface RoundStop extends Meter {
    * again is what turns a deferral into a decision.
    */
   skippedInSweep: boolean;
+  /**
+   * The room has a tenancy running on the round's date, so this meter **must**
+   * be read (owner, 13 ธ.ค. 2569: a let room cannot go unread — its bill is
+   * worked from this figure). It may still be passed over once on the way
+   * down ("ไม่อยู่", "ประตูล็อก"), but the sweep cannot settle it with ข้าม
+   * and the round does not close without it. A room with no tenancy stays
+   * optional, as before.
+   */
+  required: boolean;
 }
 
 /** Which pass the round is on — what the stepper's header says. */
@@ -238,6 +247,15 @@ export function startRound(
   leases: readonly Lease[] = [],
 ): Round {
   const byId = new Map(rooms.map((room) => [room.id, room]));
+  // Without a cycle there is no date to judge a tenancy on, so nothing is
+  // required — the behaviour older callers had.
+  const rented = new Set<string>();
+  if (cycle) {
+    for (const room of rooms) {
+      const own = leases.filter((lease) => !lease.archived && lease.roomId === room.id);
+      if (activeLeaseFor(own, cycle.issueDate)) rented.add(room.id);
+    }
+  }
   const startMeters = cycle ? startMetersFor(leases, cycle) : new Map<string, number>();
 
   const stops = metersFrom(rooms, history).map((meter): RoundStop => {
@@ -246,6 +264,7 @@ export function startRound(
       key: stopKey(meter),
       roomLabel: byId.get(meter.roomId)?.label ?? meter.roomId,
       skippedInSweep: false,
+      required: rented.has(meter.roomId),
     };
     if (!cycle) {
       const previous = latestFor(history, meter);
@@ -298,7 +317,16 @@ export function goToStop(round: Round, index: number): Round {
  * point of เก็บตก existing.
  */
 export function isResolved(stop: RoundStop): boolean {
-  return stop.state === 'entered' || (stop.state === 'skipped' && stop.skippedInSweep);
+  return stop.state === 'entered' || (stop.state === 'skipped' && stop.skippedInSweep && !stop.required);
+}
+
+/**
+ * Whether ข้าม is on offer at the open stop. Always on the way down; on the
+ * sweep only for a room nobody is renting — see `RoundStop.required`.
+ */
+export function canSkip(round: Round): boolean {
+  const stop = currentStop(round);
+  return stop !== null && !(round.sweeping && stop.required);
 }
 
 export function currentStop(round: Round): RoundStop | null {
@@ -421,6 +449,9 @@ export function enterReading(round: Round, entry: StopEntry): Round {
  */
 export function skipStop(round: Round, note?: string): Round {
   const index = requireCursor(round);
+  if (!canSkip(round)) {
+    throw new Error(`${round.stops[index]!.roomLabel} has a tenant — its meter must be read before the round closes.`);
+  }
 
   return advance(
     replaceStop(round, index, {
