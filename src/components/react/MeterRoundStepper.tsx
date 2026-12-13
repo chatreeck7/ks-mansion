@@ -239,14 +239,16 @@ export default function MeterRoundStepper({
       ? { text: preview.message, tone: 'text-console-crit' }
       : preview.status === 'ok'
         ? { text: preview.summary, tone: 'text-console-ok' }
-        : { text: 'กดตัวเลขตามหน้าปัดมิเตอร์', tone: 'text-console-ink-soft' };
+        : stop?.state === 'entered'
+          ? { text: 'จดแล้ว — พิมพ์ทับแล้วกดบันทึก ค่าใหม่แทนค่าเดิม', tone: 'text-console-ink-soft' }
+          : { text: 'กดตัวเลขตามหน้าปัดมิเตอร์', tone: 'text-console-ink-soft' };
 
   return (
     // One screen, three bands: the header, the logbook (scrolls on its own if
     // it must), and the keypad. Nothing is drawn underneath the keypad — a
     // pinned pad over a scrolling page hid this room's own status on a phone.
     <div className="mx-auto flex h-[100dvh] max-w-md flex-col bg-console-paper font-console text-console-ink">
-      <header className="flex-none px-4 pt-2">
+      <header className="flex-none border-b border-console-rule px-4 pb-3 pt-2">
         <div className="flex items-center justify-between">
           <a
             href={exitHref}
@@ -324,9 +326,11 @@ export default function MeterRoundStepper({
       </header>
 
       <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        {/* The band's edges fade, so a neighbouring row cut by the scroll
+            reads as "more above/below" rather than as a sliver of text. */}
+        <div className="min-h-0 flex-1 overflow-y-auto [mask-image:linear-gradient(to_bottom,transparent,#000_12px,#000_calc(100%-12px),transparent)]">
         {/* The page of the logbook: the line before, this line, the next. */}
-        <div className="mt-1 border-t border-console-rule bg-[linear-gradient(90deg,transparent_58px,#E7B9B2_58px_59.5px,transparent_59.5px)]">
+        <div className="bg-[linear-gradient(90deg,transparent_58px,#E7B9B2_58px_59.5px,transparent_59.5px)]">
           {before && (
             <button
               type="button"
@@ -343,7 +347,7 @@ export default function MeterRoundStepper({
               </span>
             </button>
           )}
-          <div ref={cardRef} className="flex min-h-28 items-center border-b border-console-rule bg-console-highlight/50">
+          <div ref={cardRef} className="flex min-h-28 scroll-my-3 items-center border-b border-console-rule bg-console-highlight/50">
             <div className="w-[58px] flex-none text-center font-hand text-[22px] font-semibold">{view.roomLabel}</div>
             <div className="flex flex-1 flex-col gap-1.5 px-3 py-2.5">
               {/* What this room needs, said on the room itself — below the
@@ -354,9 +358,10 @@ export default function MeterRoundStepper({
                   {view.previousText === null ? 'ยังไม่เคยจดจุดนี้' : `ครั้งก่อน ${view.previousText}`}
                   {view.rateText && ` · ${view.rateText}`}
                 </span>
-                {stop.required && stop.state !== 'entered' && <Chip tone="crit">ต้องจด</Chip>}
-                {stop.state === 'entered' && <Chip tone="ok">จดแล้ว · พิมพ์ทับเพื่อแก้</Chip>}
-                {view.deferredNote && <Chip tone="mute">ข้ามไว้: {view.deferredNote}</Chip>}
+                {/* Plain text, not a badge: each fact is said once, where it
+                    belongs. "Must read" is the line under the keypad; "read
+                    already" is the hint under the digits. */}
+                {view.deferredNote && <span>· ข้ามไว้: {view.deferredNote}</span>}
               </div>
               <Digits
                 value={fields.currentReading}
@@ -535,20 +540,6 @@ function FigureLine({
       <span className="flex-1 pl-3 text-base text-console-ink-soft">{label}</span>
       <span className="min-w-20 pr-4 text-right font-hand text-2xl font-semibold">{value || '—'}</span>
     </button>
-  );
-}
-
-/** A short status on the open stop: one word or two, never a sentence. */
-function Chip({ tone, children }: { tone: 'crit' | 'ok' | 'mute'; children: ReactNode }) {
-  const TONES = {
-    crit: 'border-console-crit/40 bg-console-crit-bg text-console-crit',
-    ok: 'border-console-ok/30 bg-console-ok-bg text-console-ok',
-    mute: 'border-console-line bg-console-card text-console-ink-soft',
-  } as const;
-  return (
-    <span className={`inline-flex min-h-6 items-center rounded-md border px-1.5 text-sm font-semibold ${TONES[tone]}`}>
-      {children}
-    </span>
   );
 }
 
