@@ -128,7 +128,7 @@ const shortName = (line: TenantLine) => line.tenant.nickname.trim() || line.tena
             {reg.current.map((line) => (
               <li class="border-b border-console-rule">
                 <a href={tenantHref(line)} class:list={['flex min-h-[58px] items-center gap-2.5 text-console-ink no-underline', FOCUS]}>
-                  <span class="w-12 flex-none font-hand text-lg font-semibold">{line.roomLabel}</span>
+                  <span class="min-w-12 flex-none whitespace-nowrap font-hand text-lg font-semibold">{line.roomLabel}</span>
                   <span class="flex min-w-0 flex-1 flex-col leading-snug">
                     <span class="truncate text-base font-semibold">{shortName(line)}</span>
                     <span class="text-[15px] text-console-ink-soft">{line.tenant.phone || '—'}</span>
@@ -154,7 +154,7 @@ const shortName = (line: TenantLine) => line.tenant.nickname.trim() || line.tena
           {reg.others.map((line) => (
             <li class="border-b border-console-rule">
               <a href={tenantHref(line)} class:list={['flex min-h-12 items-center gap-2.5 text-console-ink-soft no-underline hover:text-console-ink', FOCUS]}>
-                <span class="w-12 flex-none font-hand text-base font-semibold">{line.roomLabel ?? '—'}</span>
+                <span class="min-w-12 flex-none whitespace-nowrap font-hand text-base font-semibold">{line.roomLabel ?? '—'}</span>
                 <span class="flex-1">{line.tenant.fullName}</span>
                 {line.gaps.length > 0 && <Chip tone="missing">? {line.gaps.length}</Chip>}
               </a>

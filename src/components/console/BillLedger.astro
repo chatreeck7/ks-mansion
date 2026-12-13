@@ -72,7 +72,8 @@ const FIG = 'font-figure tabular-nums text-right';
               เช่า {formatFigure(row.rent)} · ไฟ {formatFigure(row.electricity)} · น้ำ {formatFigure(row.water)}
             </p>
 
-            {hasBills && <div class="col-span-2 desk:col-span-1">
+            {/* Phone: the note and its เปิด / พิมพ์ link share a row. */}
+            {hasBills && <div class="min-w-0">
               {row.bill ? (
                 <input
                   type="text"
@@ -87,7 +88,7 @@ const FIG = 'font-figure tabular-nums text-right';
               ) : null}
             </div>}
 
-            {hasBills && <div class="col-span-2 text-right desk:col-span-1">
+            {hasBills && <div class="text-right">
               {row.bill ? (
                 <a href={row.bill.href} class:list={['inline-flex min-h-10 items-center whitespace-nowrap font-semibold text-console-ink underline-offset-2 hover:underline', FOCUS]}>
                   เปิด / พิมพ์

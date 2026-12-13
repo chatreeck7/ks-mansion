@@ -127,7 +127,7 @@ const owing = sheet.rows
               <span class:list={['w-7 font-hand text-2xl font-semibold', row.done ? 'text-console-ok' : 'text-console-ink']} aria-label={row.done ? 'จ่ายแล้ว' : 'ยังค้าง'}>
                 {row.done ? '✓' : '○'}
               </span>
-              <span class="w-14 font-hand text-lg font-semibold">{row.label}</span>
+              <span class="min-w-14 whitespace-nowrap font-hand text-lg font-semibold">{row.label}</span>
               <span class="flex-1 text-base text-console-ink-soft">{row.sub}</span>
             </li>
           ))}
