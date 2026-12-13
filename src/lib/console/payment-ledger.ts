@@ -123,7 +123,7 @@ export function toPaymentGroups(
           name: noteFieldName(bill),
           value: typed(noteFieldName(bill)),
           label: `หมายเหตุการรับเงิน ห้อง ${roomLabel}`,
-          placeholder: 'เช่น โอนในชื่อ Frame',
+          placeholder: 'เช่น โอนชื่ออื่น',
           mode: 'text',
         },
         state: {

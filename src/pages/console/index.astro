@@ -144,9 +144,11 @@ const nextShort =
           floors.map((floor) => (
             <div class="flex items-center gap-1.5">
               <span class="w-8 flex-none text-[13px] font-semibold text-console-ink-soft">{floor.short}</span>
-              <div class="flex flex-1 flex-wrap gap-[3px]">
+              {/* Ten columns that share the card's width, like the building
+                  on ตึกและห้อง: fixed 30px tiles wrapped a floor of ten. */}
+              <div class="grid min-w-0 flex-1 grid-cols-10 gap-[3px]">
                 {floor.tiles.map((tile) => (
-                  <RoomTile tile={tile} size="mini" class="w-[30px]" />
+                  <RoomTile tile={tile} size="mini" class="min-w-0" />
                 ))}
               </div>
             </div>

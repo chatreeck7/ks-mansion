@@ -171,7 +171,9 @@ function quickMarks(tileId: string): { label: string; mark: MarkKind }[] {
 
     {
       !listView && (
-        <aside class="hidden w-[250px] flex-none pt-[76px] desk:block xl:w-[290px]" aria-live="polite">
+        <aside class="hidden w-[270px] flex-none pt-[76px] min-[1400px]:block" aria-live="polite">
+          {/* Only from 1400px: narrower, the card took ten tiles' worth of
+              width and truncated every label in a floor of ten. */}
           <Card data-room-card="" class="text-[15px] text-console-ink-soft">
             เลือกห้องจากตึก เพื่อดูสรุปของห้องนั้นตรงนี้
           </Card>
@@ -240,9 +242,10 @@ function quickMarks(tileId: string): { label: string; mark: MarkKind }[] {
 </ConsoleFrame>
 
 <script>
-  // Desk only: a room click opens its side card instead of leaving the page.
-  // Below 900px — or without this script — the tile is a link to the room.
-  const wide = window.matchMedia('(min-width: 900px)');
+  // Wide desks only: a room click opens its side card instead of leaving the
+  // page. Below 1400px (where the card is hidden) — or without this script —
+  // the tile is a link to the room.
+  const wide = window.matchMedia('(min-width: 1400px)');
   const cards = document.querySelectorAll<HTMLElement>('[data-room-card]');
   const tiles = document.querySelectorAll<HTMLAnchorElement>('[data-room-tile]');
 

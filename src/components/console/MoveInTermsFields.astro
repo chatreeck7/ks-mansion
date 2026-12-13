@@ -74,11 +74,13 @@ const RADIO = 'h-5 w-5 accent-[#1E2D4A]';
       <label class="inline-flex min-h-11 flex-wrap items-center gap-2">
         <input type="radio" name="prorate" value="daily" checked={prorate === 'daily'} class={RADIO} />
         คิดรายวัน
-        <input type="number" name="proratePerDay" value={proratePerDay} min="0" inputmode="numeric" aria-label="บาทต่อวัน" class:list={[INPUT, 'w-28 text-right font-figure']} />
+        <input type="number" name="proratePerDay" value={proratePerDay} min="0" inputmode="numeric" aria-label="บาทต่อวัน" class:list={[INPUT.replace('w-full', 'w-28'), 'text-right font-figure']} />
         บาท/วัน
       </label>
     </div>
 
+    {/* A meter reading is a few digits: a full-width field read as free text. */}
+    <div class="sm:max-w-sm">
     <FormField
       name="startMeter"
       label="3. มิเตอร์ไฟเริ่มต้น"
@@ -89,6 +91,7 @@ const RADIO = 'h-5 w-5 accent-[#1E2D4A]';
       inputmode="numeric"
       hint="เติมให้จากเลขมิเตอร์ล่าสุดของห้อง แก้ได้ · ค่าไฟบิลแรกคิดจากเลขนี้"
     />
+    </div>
   </div>
 
   {preview && (
