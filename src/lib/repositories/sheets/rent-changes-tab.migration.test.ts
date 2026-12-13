@@ -25,7 +25,7 @@ const HEADER = [...RENT_CHANGES_TAB.contract.columns];
 
 const spreadsheetId = process.env.KS_MANSION_DB_SPREADSHEET_ID?.trim() ?? '';
 const credentialsJson = process.env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim() ?? '';
-const applying = process.env.KS23_CREATE_RENT_CHANGES_TAB?.trim() === 'yes';
+const applying = process.env.KS_CREATE_RENT_CHANGES_TAB?.trim() === 'yes';
 const enabled = applying && spreadsheetId !== '' && credentialsJson !== '';
 /** Asked for the migration, but something it needs came through empty. */
 const halfConfigured = applying && !enabled;
@@ -43,7 +43,7 @@ describe.runIf(halfConfigured)('rent_changes tab migration configuration', () =>
     ].filter((name): name is string => name !== null);
 
     throw new Error(
-      `KS23_CREATE_RENT_CHANGES_TAB is set but ${missing.join(' and ')} came through empty, ` +
+      `KS_CREATE_RENT_CHANGES_TAB is set but ${missing.join(' and ')} came through empty, ` +
         `so nothing was created. If you passed it as "$(cat <path>)", check that path exists — ` +
         `a failed cat substitutes an empty string.`,
     );
