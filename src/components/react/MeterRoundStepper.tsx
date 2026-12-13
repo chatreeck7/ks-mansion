@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import {
   canClose,
+  canSkip,
   currentStop,
   enterReading,
   goToStop,
@@ -373,6 +374,12 @@ export default function MeterRoundStepper({
           )}
         </div>
 
+        {stop.required && (
+          <p className="mx-4 mt-2 rounded-md border-l-4 border-console-ink bg-console-spine px-3 py-1.5 text-[15px] font-medium text-console-ink">
+            ห้องนี้มีผู้เช่า — ต้องจด ปิดรอบไม่ได้ถ้ายังไม่จด
+          </p>
+        )}
+
         {view.deferredNote && (
           <p className="mx-4 mt-2 rounded-md bg-console-spine px-3 py-1.5 text-[15px] text-console-ink-soft">
             ข้ามไว้รอบแรก: {view.deferredNote}
@@ -423,7 +430,13 @@ export default function MeterRoundStepper({
           >
             {busy ? 'กำลังบันทึก…' : stop.state === 'entered' ? 'บันทึกค่าใหม่ →' : 'จดลงสมุด →'}
           </button>
-          {skipping ? (
+          {!canSkip(round) ? (
+            // A let room on the sweep: ข้าม is not an answer any more. ✕ พักก่อน
+            // still leaves, and the round reopens here next time.
+            <p className="mt-2 text-center text-[15px] font-medium text-console-ink-soft">
+              ห้องนี้ข้ามไม่ได้ — มีผู้เช่า ต้องจดเลขมิเตอร์
+            </p>
+          ) : skipping ? (
             <div className="mt-2 flex gap-2">
               {['ไม่อยู่', 'ประตูล็อก'].map((reason) => (
                 <button
@@ -447,7 +460,7 @@ export default function MeterRoundStepper({
               disabled={busy}
               className={`mt-1 ${buttonClass('quiet', 'md', true)} font-medium text-console-ink-soft`}
             >
-              ข้ามห้องนี้ไปก่อน
+              {stop.required ? 'ข้ามไปก่อน แล้วกลับมาจด' : 'ข้ามห้องนี้ไปก่อน'}
             </button>
           )}
         </div>
@@ -608,6 +621,9 @@ function RoundComplete({
                     {stop.meterType === 'water' ? 'น้ำ' : 'ไฟฟ้า'}
                     {stop.note && ` — ${stop.note}`}
                   </span>
+                  {stop.required && (
+                    <span className="rounded-md bg-console-crit-bg px-2 text-sm font-semibold text-console-crit">ต้องจด</span>
+                  )}
                   <span className="text-console-ink">จด →</span>
                 </button>
               </li>

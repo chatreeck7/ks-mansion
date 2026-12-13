@@ -44,9 +44,14 @@ describe('electricitySummaryFor', () => {
     expect(laundry.water).toMatchObject({ previous: 8000, current: 8024, units: 24, amount: 480 });
   });
 
-  it('names a metered room that was not read this round rather than skipping it', () => {
-    expect(summary.unread).toEqual(['202']);
+  it('keeps an unread vacant room on the sheet, blank, without naming it as missing', () => {
+    expect(summary.unread).toEqual([]);
     expect(summary.floors[1]!.rows.find((r) => r.label === '202')!.electricity).toBeNull();
+  });
+
+  it('names a let room that was not read this round', () => {
+    const unreadLet = electricitySummaryFor(october, [makeRoom({ id: '301', label: '301', floor: 3 })], []);
+    expect(unreadLet.unread).toEqual(['301']);
   });
 
   it('tags each row with its kind of space, vacant before appliance', () => {

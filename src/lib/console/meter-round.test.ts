@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { makeMeterReading, makeRoom } from '@/lib/test-support/fixtures';
+import { makeLease, makeMeterReading, makeRoom } from '@/lib/test-support/fixtures';
+import { cycleIssuedIn } from '@/lib/models/billing-cycle';
 import type { MeterReading } from '@/lib/models/meter-reading';
 import type { Room } from '@/lib/models/room';
 import {
   canClose,
+  canSkip,
   closeRound,
   currentStop,
   enterReading,
@@ -358,5 +360,51 @@ describe('closing the round', () => {
 
     expect(canClose(round)).toBe(false);
     expect(() => closeRound(round, MAR)).toThrow(/no stops/);
+  });
+});
+
+/**
+ * A let room must be read (owner, 13 ธ.ค. 2569). It may be deferred on the
+ * way down, but not skipped for good; a room nobody rents stays optional.
+ */
+describe('a room with a tenancy', () => {
+  const MARCH = cycleIssuedIn(2025, 2);
+  const LEASES = [
+    makeLease({ id: 'l-101', roomId: '101', startDate: new Date(2025, 0, 1) }),
+    // Ended before this round: 102 is empty now.
+    makeLease({ id: 'l-102', roomId: '102', startDate: new Date(2024, 0, 1), endDate: new Date(2025, 0, 31) }),
+  ];
+  const start = () => startRound(ROOMS, HISTORY, MARCH, LEASES);
+
+  it('marks the meters of a let room as required, and no others', () => {
+    const required = start().stops.filter((stop) => stop.required).map((stop) => stop.roomId);
+    expect(required).toEqual(['101']);
+  });
+
+  it('can still be passed over on the first pass', () => {
+    const round = start();
+    expect(round.stops[0]!.roomId).toBe('101');
+    expect(canSkip(round)).toBe(true);
+    expect(skipStop(round, 'ไม่อยู่').stops[0]!.state).toBe('skipped');
+  });
+
+  it('cannot be skipped in the sweep, and the round stays open until it is read', () => {
+    const swept = walkFirstPass(skipStop(start(), 'ไม่อยู่'), readTenMore);
+    expect(swept.sweeping).toBe(true);
+    expect(currentStop(swept)!.roomId).toBe('101');
+    expect(canSkip(swept)).toBe(false);
+    expect(() => skipStop(swept)).toThrow(/must be read/);
+    expect(canClose(swept)).toBe(false);
+
+    const done = enterReading(swept, { currentReading: 1300 });
+    expect(canClose(done)).toBe(true);
+  });
+
+  it('leaves an empty room optional, as before', () => {
+    const round = walk(skipStop(start(), 'ไม่อยู่'), (r, stop) =>
+      stop.roomId === '102' ? skipStop(r) : readTenMore(r, stop),
+    );
+    expect(round.stops.find((stop) => stop.roomId === '102')).toMatchObject({ state: 'skipped', skippedInSweep: true });
+    expect(canClose(round)).toBe(true);
   });
 });

@@ -85,7 +85,7 @@ export interface ElectricitySummary {
   floors: ElectricityFloor[];
   total: number;
   units: number;
-  /** Metered rooms with no reading this round — named rather than hidden. */
+  /** Metered rooms, not vacant, with no reading this round — named rather than hidden. */
   unread: string[];
 }
 
@@ -128,7 +128,8 @@ export function electricitySummaryFor(
     const electricity = get(room.id, 'electricity');
     const water = get(room.id, 'water');
     if (!room.hasMeter && !electricity && !water) continue;
-    if (room.hasMeter && !electricity) unread.push(room.label);
+    // An empty room with no reading is not a gap; a rented one is.
+    if (room.hasMeter && !electricity && electricityRowKind(room) !== 'vacant') unread.push(room.label);
     rows.push({
       roomId: room.id,
       label: room.label,

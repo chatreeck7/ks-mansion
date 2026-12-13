@@ -66,7 +66,9 @@ const legend = (['aircon', 'fan', 'vacant', 'common'] as ElectricityRowKind[])
                   <td class="cell num">{money(row.electricity.amount)}</td>
                 </Fragment>
               ) : (
-                <td class="cell text-center text-[#6b6f78]" colspan="5">ยังไม่จดรอบนี้</td>
+                // Left blank (owner, 13 ธ.ค. 2569): an empty room with no
+                // reading needs no words; a let room is named in the footnote.
+                <td class="cell" colspan="5"></td>
               )}
             </tr>
             {row.water && (
