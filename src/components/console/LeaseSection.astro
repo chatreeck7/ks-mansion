@@ -140,6 +140,12 @@ const history = [...leases].sort((a, b) => b.startDate.getTime() - a.startDate.g
               >
                 {lease.endDate ? 'แก้วันสิ้นสุด' : 'บันทึกวันสิ้นสุด'}
               </a>
+              <a
+                href={consolePath(`console/leases/${lease.id}/void`)}
+                class:list={['inline-flex min-h-9 items-center text-sm font-medium text-console-ink-soft underline-offset-2 hover:underline', FOCUS]}
+              >
+                ยกเลิก (บันทึกผิด)
+              </a>
             </p>
           </li>
         ))}
