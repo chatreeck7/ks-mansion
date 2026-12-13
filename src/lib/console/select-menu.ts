@@ -78,8 +78,10 @@ function enhance(select: HTMLSelectElement): void {
 
   // Still in the form, still validated, but out of sight and out of the tab
   // order; anything that focuses it (a label click, a validation bubble)
-  // lands on the button instead.
-  select.classList.add('sr-only');
+  // lands on the button instead. Its own classes went to the button: left on
+  // the select, `w-full` would beat sr-only's 1px width and stretch the
+  // absolutely-positioned select across the page, scrolling it sideways.
+  select.className = 'sr-only';
   select.tabIndex = -1;
   select.setAttribute('aria-hidden', 'true');
   select.after(button);
